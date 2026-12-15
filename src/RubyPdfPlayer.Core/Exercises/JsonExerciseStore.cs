@@ -1,0 +1,78 @@
+using System.Text.Json;
+using RubyPdfPlayer.Core.Interfaces;
+using RubyPdfPlayer.Core.Settings;
+
+namespace RubyPdfPlayer.Core.Exercises;
+
+/// <summary>Stores exercise files as JSON in one folder.</summary>
+public sealed class JsonExerciseStore(string folder) : IExerciseStore
+{
+    public string Folder { get; } = string.IsNullOrWhiteSpace(folder)
+        ? throw new ArgumentException("The exercises folder path is empty.", nameof(folder))
+        : folder;
+
+    /// <summary>Uses <see cref="AppFolders.ExercisesFolder"/>.</summary>
+    public JsonExerciseStore()
+        : this(AppFolders.ExercisesFolder)
+    {
+    }
+
+    public string GetPath(string pdfPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pdfPath);
+
+        var name = Path.GetFileNameWithoutExtension(pdfPath);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("The PDF path has no file name.", nameof(pdfPath));
+        }
+
+        return Path.Combine(Folder, name + ".json");
+    }
+
+    public bool Exists(string pdfPath) => File.Exists(GetPath(pdfPath));
+
+    public string Save(ExerciseDocument exercise)
+    {
+        ArgumentNullException.ThrowIfNull(exercise);
+
+        var path = GetPath(exercise.SourcePdf);
+        Directory.CreateDirectory(Folder);
+
+        // Write to a temporary file first, so Audio never reads a half-written exercise.
+        var tempPath = path + ".tmp";
+        File.WriteAllText(tempPath, JsonSerializer.Serialize(exercise, ExerciseJson.Options));
+        File.Move(tempPath, path, overwrite: true);
+        return path;
+    }
+
+    public ExerciseDocument Load(string jsonPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jsonPath);
+
+        // Also covers a missing folder, which would otherwise throw DirectoryNotFoundException.
+        if (!File.Exists(jsonPath))
+        {
+            throw new FileNotFoundException("The exercise file was not found.", jsonPath);
+        }
+
+        ExerciseDocument? exercise;
+        try
+        {
+            exercise = JsonSerializer.Deserialize<ExerciseDocument>(File.ReadAllText(jsonPath), ExerciseJson.Options);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"The exercise file is not valid: {jsonPath}", ex);
+        }
+
+        if (exercise is null)
+        {
+            throw new InvalidDataException($"The exercise file is empty: {jsonPath}");
+        }
+
+        exercise.Speakers ??= [];
+        exercise.Segments ??= [];
+        return exercise;
+    }
+}

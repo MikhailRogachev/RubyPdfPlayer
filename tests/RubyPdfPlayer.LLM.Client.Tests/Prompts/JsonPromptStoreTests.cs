@@ -1,0 +1,107 @@
+using RubyPdfPlayer.Core.Settings;
+using RubyPdfPlayer.LLM.Client.Prompts;
+
+namespace RubyPdfPlayer.LLM.Client.Tests.Prompts;
+
+[TestFixture]
+public class JsonPromptStoreTests
+{
+    private string _tempDir = null!;
+    private string _filePath = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "RubyPdfPlayerTests", Guid.NewGuid().ToString("N"));
+        _filePath = Path.Combine(_tempDir, ".rubypdfplayer", "prompt.json");
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void DefaultFilePath_IsPromptJsonInUserProfile()
+    {
+        var expected = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".rubypdfplayer", "prompt.json");
+
+        Assert.That(new JsonPromptStore().FilePath, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Load_MissingFile_CreatesItWithDefaultPrompt()
+    {
+        var prompt = new JsonPromptStore(_filePath).Load();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.ReadAllText(_filePath), Is.EqualTo(JsonPromptStore.DefaultPromptJson));
+            Assert.That(prompt.System, Is.Not.Empty);
+            Assert.That(prompt.User, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void DefaultPrompt_StatesLimitsAndLanguages()
+    {
+        var rendered = new JsonPromptStore(_filePath).Load().Render();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rendered.System, Does.Contain($"at most {InputLimits.MaxPages} pages"));
+            Assert.That(rendered.System, Does.Contain($"at most {InputLimits.MaxCharacters} characters"));
+            Assert.That(rendered.System, Does.Not.Contain("{MaxPages}"));
+            Assert.That(rendered.System, Does.Not.Contain("{MaxCharacters}"));
+            Assert.That(rendered.System, Does.Contain("\"de\"").And.Contain("\"en\"").And.Contain("\"ru\"").And.Contain("\"other\""));
+            Assert.That(rendered.System, Does.Contain("Never shorten"));
+        });
+    }
+
+    [Test]
+    public void Load_ExistingFile_IsUsedAndNotOverwritten()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        const string json = """
+            {
+              // edited by the user
+              "system": ["Max {MaxPages} pages.", "Max {MaxCharacters} characters."],
+              "user": ["Go."],
+            }
+            """;
+        File.WriteAllText(_filePath, json);
+
+        var rendered = new JsonPromptStore(_filePath).Load().Render();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rendered.System, Is.EqualTo($"Max {InputLimits.MaxPages} pages.\nMax {InputLimits.MaxCharacters} characters."));
+            Assert.That(rendered.User, Is.EqualTo("Go."));
+            Assert.That(File.ReadAllText(_filePath), Is.EqualTo(json));
+        });
+    }
+
+    [TestCase("{ not json")]
+    [TestCase("""{ "system": "a plain string", "user": ["x"] }""")]
+    [TestCase("""{ "system": [], "user": ["x"] }""")]
+    [TestCase("""{ "system": ["x"] }""")]
+    [TestCase("null")]
+    public void Load_InvalidFile_ThrowsPromptExceptionAndKeepsFile(string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        File.WriteAllText(_filePath, content);
+
+        var ex = Assert.Throws<PromptException>(() => new JsonPromptStore(_filePath).Load());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.FilePath, Is.EqualTo(_filePath));
+            Assert.That(File.ReadAllText(_filePath), Is.EqualTo(content));
+        });
+    }
+}

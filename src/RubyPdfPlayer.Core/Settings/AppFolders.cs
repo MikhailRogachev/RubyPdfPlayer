@@ -1,0 +1,19 @@
+namespace RubyPdfPlayer.Core.Settings;
+
+/// <summary>The application's files in the user's profile folder.</summary>
+public static class AppFolders
+{
+    /// <summary><c>%USERPROFILE%\.rubypdfplayer</c></summary>
+    public static string Root { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".rubypdfplayer");
+
+    /// <summary><c>%USERPROFILE%\.rubypdfplayer\settings.json</c></summary>
+    public static string SettingsFile { get; } = Path.Combine(Root, "settings.json");
+
+    /// <summary><c>%USERPROFILE%\.rubypdfplayer\prompt.json</c></summary>
+    public static string PromptFile { get; } = Path.Combine(Root, "prompt.json");
+
+    /// <summary><c>%USERPROFILE%\.rubypdfplayer\exercises</c>: one JSON file per PDF.</summary>
+    public static string ExercisesFolder { get; } = Path.Combine(Root, "exercises");
+}
