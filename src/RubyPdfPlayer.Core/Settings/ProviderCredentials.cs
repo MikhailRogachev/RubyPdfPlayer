@@ -1,0 +1,12 @@
+namespace RubyPdfPlayer.Core.Settings;
+
+/// <summary>The credentials for one provider. Stored as plain text in the settings file.</summary>
+public sealed class ProviderCredentials
+{
+    public string ApiKey { get; set; } = string.Empty;
+
+    public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
+
+    /// <summary>Never prints the key, so it can't end up in logs or error messages.</summary>
+    public override string ToString() => HasApiKey ? "ApiKey = ***" : "ApiKey = (empty)";
+}
