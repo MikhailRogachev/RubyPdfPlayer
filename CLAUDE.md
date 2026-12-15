@@ -54,7 +54,9 @@ Project references:
 - Do not modify or delete existing tests just to make them pass. If a test fails, fix the implementation code. If you believe the bug is in the test itself, ask first
 - Never commit or push directly to `master`. Create a separate branch for each task
 - Run `dotnet test` before committing: all tests must pass
-- Merge changes into `master` only via pull request: `gh pr create`
+- Ask before creating any commit. Ask again before any push: approval to commit is not approval to push
+- Do not install the GitHub CLI (`gh`)
+- Merge changes into `master` only via pull request. The user opens the PR on GitHub: provide the compare link and a ready-to-paste PR description
 - Commit messages and PR descriptions list every part of the change
   (code, tests, CLAUDE.md, CI), not only the main feature
 - Do not change `global.json` without an explicit request
