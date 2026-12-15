@@ -1,0 +1,405 @@
+using RubyPdfPlayer.Core.Exercises;
+using RubyPdfPlayer.Core.Interfaces;
+using RubyPdfPlayer.Core.Settings;
+using RubyPdfPlayer.LLM.Client.Prompts;
+using RubyPdfPlayer.LLM.Client.Providers;
+using RubyPdfPlayer.LLM.Client.Recognition;
+
+namespace RubyPdfPlayer.LLM.Client.Tests.Recognition;
+
+[TestFixture]
+public class PdfRecognitionServiceTests
+{
+    private const string AnswerJson = """
+        {
+          "language": "de",
+          "speakers": [
+            { "id": "S1", "name": "Anna", "gender": "female" },
+            { "id": "S2", "name": "Herr Weber", "gender": "male" },
+            { "id": "N", "name": "Narrator", "gender": "unknown" }
+          ],
+          "segments": [
+            { "speaker": "N", "text": "Im Café." },
+            { "speaker": "S1", "text": "Guten Tag, ich hätte gern einen Kaffee." },
+            { "speaker": "S2", "text": "Gern. Mit Milch?" }
+          ]
+        }
+        """;
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
+
+    private string _tempDir = null!;
+    private string _pdfPath = null!;
+    private AppSettings _settings = null!;
+    private FakePageCounter _pageCounter = null!;
+    private FakePromptStore _promptStore = null!;
+    private FakeProvider _anthropic = null!;
+    private FakeProvider _google = null!;
+    private JsonExerciseStore _exerciseStore = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "RubyPdfPlayerTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+        _pdfPath = Path.Combine(_tempDir, "Lektion5.pdf");
+        File.WriteAllBytes(_pdfPath, [0x25, 0x50, 0x44, 0x46]);
+
+        _settings = AppSettings.CreateDefault();
+        _settings.Credentials[LlmProvider.Anthropic].ApiKey = "anthropic-key";
+
+        _pageCounter = new FakePageCounter(2);
+        _promptStore = new FakePromptStore();
+        _anthropic = new FakeProvider(LlmProvider.Anthropic) { Response = LlmResponse.FromJson(AnswerJson) };
+        _google = new FakeProvider(LlmProvider.Google) { Response = LlmResponse.FromJson(AnswerJson) };
+        _exerciseStore = new JsonExerciseStore(Path.Combine(_tempDir, "exercises"));
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Directory.Delete(_tempDir, recursive: true);
+    }
+
+    private PdfRecognitionService CreateService() => new(
+        _settings, _pageCounter, _promptStore, new LlmProviderFactory(_anthropic, _google), _exerciseStore,
+        new FixedTimeProvider(Now));
+
+    private string ExpectedJsonPath => Path.Combine(_tempDir, "exercises", "Lektion5.json");
+
+    [Test]
+    public async Task Success_SavesExerciseWithAllFields()
+    {
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
+        var exercise = _exerciseStore.Load(result.JsonPath!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.JsonPath, Is.EqualTo(ExpectedJsonPath));
+            Assert.That(result.Message, Does.Contain("2 person(s)").And.Contain("3 segment(s)"));
+            Assert.That(exercise.SourcePdf, Is.EqualTo("Lektion5.pdf"));
+            Assert.That(exercise.Model, Is.EqualTo("claude-opus-5-5"));
+            Assert.That(exercise.CreatedAt, Is.EqualTo(Now));
+            Assert.That(exercise.Language, Is.EqualTo(ExerciseLanguage.De));
+            Assert.That(exercise.Speakers, Has.Count.EqualTo(3));
+            Assert.That(exercise.Segments[1].Text, Is.EqualTo("Guten Tag, ich hätte gern einen Kaffee."));
+        });
+    }
+
+    [Test]
+    public async Task Success_SendsPdfPromptModelAndKeyToProvider()
+    {
+        await CreateService().ProcessAsync(_pdfPath);
+
+        var request = _anthropic.LastRequest!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(_anthropic.Calls, Is.EqualTo(1));
+            Assert.That(_google.Calls, Is.Zero);
+            Assert.That(request.ModelId, Is.EqualTo("claude-opus-5-5"));
+            Assert.That(request.ApiKey, Is.EqualTo("anthropic-key"));
+            Assert.That(request.PdfBytes, Is.EqualTo(File.ReadAllBytes(_pdfPath)));
+            Assert.That(request.SystemPrompt, Is.EqualTo($"Max {InputLimits.MaxPages} pages."));
+            Assert.That(request.UserPrompt, Is.EqualTo("Recognize."));
+            Assert.That(request.ToString(), Does.Not.Contain("anthropic-key"));
+        });
+    }
+
+    [Test]
+    public async Task DefaultModelFromGoogle_UsesGeminiProvider()
+    {
+        _settings.Models[1] = _settings.Models[1] with { Id = "gemini-test-id" };
+        _settings.Credentials[LlmProvider.Google].ApiKey = "google-key";
+        _settings.DefaultModel = "gemini-test-id";
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
+            Assert.That(_google.LastRequest!.ApiKey, Is.EqualTo("google-key"));
+            Assert.That(_anthropic.Calls, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task TooManyPages_DoesNotCallModel()
+    {
+        _pageCounter.Pages = 4;
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.TooManyPages, "4 pages", "limit is 3");
+        Assert.That(_anthropic.Calls, Is.Zero);
+    }
+
+    [Test]
+    public async Task ThreePages_IsAllowed()
+    {
+        _pageCounter.Pages = 3;
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
+    }
+
+    [Test]
+    public async Task MissingPdf_IsInvalidPdf()
+    {
+        _pageCounter.Error = new FileNotFoundException();
+
+        var result = await CreateService().ProcessAsync(Path.Combine(_tempDir, "missing.pdf"));
+
+        AssertFailed(result, RecognitionStatus.InvalidPdf, "missing.pdf", "not found");
+    }
+
+    [Test]
+    public async Task UnreadablePdf_IsInvalidPdf()
+    {
+        _pageCounter.Error = new InvalidDataException();
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.InvalidPdf, "not a readable PDF");
+    }
+
+    [Test]
+    public async Task NoApiKey_IsModelUnavailable()
+    {
+        _settings.Credentials[LlmProvider.Anthropic].ApiKey = string.Empty;
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.ModelUnavailable, "Claude Opus 5.5", "Anthropic API key");
+        Assert.That(_anthropic.Calls, Is.Zero);
+    }
+
+    [Test]
+    public async Task DefaultModelNotInList_IsModelUnavailable()
+    {
+        _settings.DefaultModel = "unknown-model";
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.ModelUnavailable, "unknown-model");
+    }
+
+    [Test]
+    public async Task GeminiWithoutModelId_IsModelUnavailable()
+    {
+        _settings.Credentials[LlmProvider.Google].ApiKey = "google-key";
+        _settings.DefaultModel = string.Empty;
+        _settings.Models[1] = _settings.Models[1] with { Id = string.Empty };
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.ModelUnavailable, "Gemini 4 Hydrogen", "model ID");
+    }
+
+    [Test]
+    public async Task ExistingExercise_ReturnsAlreadyExistsWithoutCallingModel()
+    {
+        await CreateService().ProcessAsync(_pdfPath);
+        var before = File.ReadAllText(ExpectedJsonPath);
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(RecognitionStatus.AlreadyExists));
+            Assert.That(result.JsonPath, Is.EqualTo(ExpectedJsonPath));
+            Assert.That(result.Message, Does.Contain("Lektion5.pdf"));
+            Assert.That(_anthropic.Calls, Is.EqualTo(1));
+            Assert.That(File.ReadAllText(ExpectedJsonPath), Is.EqualTo(before));
+        });
+    }
+
+    [Test]
+    public async Task ExistingExercise_WithOverwrite_ReplacesIt()
+    {
+        await CreateService().ProcessAsync(_pdfPath);
+        _anthropic.Response = LlmResponse.FromJson(AnswerJson.Replace("Im Café.", "Im Restaurant."));
+
+        var result = await CreateService().ProcessAsync(_pdfPath, overwrite: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
+            Assert.That(_exerciseStore.Load(ExpectedJsonPath).Segments[0].Text, Is.EqualTo("Im Restaurant."));
+        });
+    }
+
+    [Test]
+    public async Task InvalidPromptFile_IsPromptError()
+    {
+        _promptStore.Error = new PromptException("The prompt file is not valid.", @"C:\x\prompt.json");
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.PromptError, "not valid", @"C:\x\prompt.json");
+        Assert.That(_anthropic.Calls, Is.Zero);
+    }
+
+    [Test]
+    public async Task ApiFailure_IsApiError()
+    {
+        _anthropic.Error = new LlmApiException("The Anthropic API call failed: 401");
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.ApiError, "401");
+    }
+
+    [Test]
+    public async Task Refusal_IsRefused()
+    {
+        _anthropic.Response = LlmResponse.Refused("The model declined.");
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.Refused, "declined");
+    }
+
+    [Test]
+    public async Task Cancellation_IsCancelled()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var result = await CreateService().ProcessAsync(_pdfPath, cancellationToken: cancellation.Token);
+
+        AssertFailed(result, RecognitionStatus.Cancelled);
+    }
+
+    [TestCase("not json at all")]
+    [TestCase("""{ "language": "de", "speakers": [], "segments": [ { "speaker": "S1", "text": "x" } ] }""")]
+    public async Task BadAnswer_IsInvalidResponse(string json)
+    {
+        _anthropic.Response = LlmResponse.FromJson(json);
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.InvalidResponse);
+    }
+
+    [Test]
+    public async Task OtherLanguage_IsUnsupportedLanguage()
+    {
+        _anthropic.Response = LlmResponse.FromJson("""{ "language": "other", "speakers": [], "segments": [] }""");
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.UnsupportedLanguage, "German, English or Russian");
+    }
+
+    [Test]
+    public async Task TextOverLimit_IsTooManyCharacters()
+    {
+        var longText = new string('a', InputLimits.MaxCharacters + 1);
+        _anthropic.Response = LlmResponse.FromJson(
+            $$"""{ "language": "en", "speakers": [ { "id": "N", "name": "Narrator", "gender": "unknown" } ], "segments": [ { "speaker": "N", "text": "{{longText}}" } ] }""");
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.TooManyCharacters, "10001 characters", "limit is 10000");
+    }
+
+    [Test]
+    public async Task TextAtLimit_IsSaved()
+    {
+        var text = new string('a', InputLimits.MaxCharacters);
+        _anthropic.Response = LlmResponse.FromJson(
+            $$"""{ "language": "en", "speakers": [ { "id": "N", "name": "Narrator", "gender": "unknown" } ], "segments": [ { "speaker": "N", "text": "{{text}}" } ] }""");
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
+    }
+
+    [Test]
+    public async Task SaveFailure_IsSaveFailed()
+    {
+        // A file where the exercises folder should be makes the folder impossible to create.
+        var blocked = new JsonExerciseStore(Path.Combine(_tempDir, "blocked"));
+        File.WriteAllText(Path.Combine(_tempDir, "blocked"), "not a folder");
+        var service = new PdfRecognitionService(
+            _settings, _pageCounter, _promptStore, new LlmProviderFactory(_anthropic, _google), blocked,
+            new FixedTimeProvider(Now));
+
+        var result = await service.ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.SaveFailed, "can't be saved");
+    }
+
+    [TestCase("")]
+    [TestCase(" ")]
+    public void EmptyPath_Throws(string path)
+    {
+        Assert.ThrowsAsync<ArgumentException>(() => CreateService().ProcessAsync(path));
+    }
+
+    private void AssertFailed(RecognitionResult result, RecognitionStatus expected, params string[] messageParts)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(expected), result.Message);
+            Assert.That(result.IsSuccess, Is.False);
+            foreach (var part in messageParts)
+            {
+                Assert.That(result.Message, Does.Contain(part));
+            }
+
+            if (expected != RecognitionStatus.AlreadyExists)
+            {
+                Assert.That(Directory.Exists(Path.Combine(_tempDir, "exercises"))
+                    && Directory.EnumerateFiles(Path.Combine(_tempDir, "exercises")).Any(), Is.False,
+                    "no exercise file is written on failure");
+            }
+        });
+    }
+
+    private sealed class FakePageCounter(int pages) : IPdfPageCounter
+    {
+        public int Pages { get; set; } = pages;
+
+        public Exception? Error { get; set; }
+
+        public int GetPageCount(string pdfPath) => Error is null ? Pages : throw Error;
+    }
+
+    private sealed class FakePromptStore : IPromptStore
+    {
+        public PromptException? Error { get; set; }
+
+        public PromptTemplate Load() => Error is not null
+            ? throw Error
+            : new PromptTemplate { System = ["Max {MaxPages} pages."], User = ["Recognize."] };
+    }
+
+    private sealed class FakeProvider(LlmProvider provider) : ILlmProvider
+    {
+        public LlmProvider Provider => provider;
+
+        public LlmResponse Response { get; set; } = LlmResponse.FromJson("{}");
+
+        public Exception? Error { get; set; }
+
+        public int Calls { get; private set; }
+
+        public LlmRequest? LastRequest { get; private set; }
+
+        public Task<LlmResponse> RecognizeAsync(LlmRequest request, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Calls++;
+            LastRequest = request;
+            return Error is null ? Task.FromResult(Response) : Task.FromException<LlmResponse>(Error);
+        }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+}

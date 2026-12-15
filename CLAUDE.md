@@ -16,6 +16,43 @@ This project is designed to assist language school students with listening compr
 - On first run the file is created with defaults. An existing file is never overwritten when it can't be parsed: report the error instead
 - Tests never touch the real settings file: they use a temporary folder
 
+## LLM client
+`RubyPdfPlayer.LLM.Client` turns a PDF into an exercise JSON file for `RubyPdfPlayer.Audio`:
+1. Check the page limit, then upload the PDF to the LLM with the predefined prompt
+2. Receive the recognized text, split by speaker
+3. Check the character limit, then create the exercise JSON file
+4. Save it to the exercises folder, where `RubyPdfPlayer.Audio` reads it
+
+- The model used is the default model from the settings file
+- The prompt is kept in `%USERPROFILE%\.rubypdfplayer\prompt.json`, not in code, so it can be edited without rebuilding. On first run it is created with the default prompt; an existing file is never overwritten
+- PDF languages: German (`de`), English (`en`), Russian (`ru`). Each PDF has exactly one language, stored once in the top-level `language` field
+- Never call a real LLM API in the tests that `dotnet test` runs: use a fake provider
+
+## Exercise files
+- Folder: `%USERPROFILE%\.rubypdfplayer\exercises\`, one `<pdf name>.json` per PDF
+- The JSON model classes are in `RubyPdfPlayer.Core`, shared by `RubyPdfPlayer.LLM.Client` (writes) and `RubyPdfPlayer.Audio` (reads)
+- If the JSON file for a PDF already exists, ask the user whether to overwrite it. `RubyPdfPlayer.LLM.Client` reports it; the UI asks
+- On any failure (too many pages, too many characters, model unavailable, API error, invalid response), write no file and notify the user with the reason
+- Format:
+```json
+{
+  "sourcePdf": "Lektion5.pdf",
+  "model": "claude-opus-5-5",
+  "createdAt": "2026-12-15T10:00:00Z",
+  "language": "de",
+  "speakers": [
+    { "id": "S1", "name": "Anna", "gender": "female" },
+    { "id": "N", "name": "Narrator", "gender": "unknown" }
+  ],
+  "segments": [
+    { "speaker": "N", "text": "Im Café." },
+    { "speaker": "S1", "text": "Guten Tag, ich hätte gern einen Kaffee." }
+  ]
+}
+```
+- `gender` is `female`, `male` or `unknown`. Narration and headings go to the narrator, who is not counted as a person
+- A plain text (not a dialogue) has one speaker, or only the narrator
+
 ## Project structure
 - `RubyPdfPlayer.Core`: contains base classes, common interfaces, constants, enumerators
 - `RubyPdfPlayer.UI`: contains user interface
@@ -33,8 +70,8 @@ This project is designed to assist language school students with listening compr
 - `TargetFramework`: `net10.0-windows10.0.19041.0` for `RubyPdfPlayer.UI` and `RubyPdfPlayer.UI.Tests`
 - `TargetFramework`: `net10.0` for `RubyPdfPlayer.Audio` and `RubyPdfPlayer.Audio.Tests`
 - `TargetFramework`: `net10.0` for `RubyPdfPlayer.LLM.Client` and `RubyPdfPlayer.LLM.Client.Tests`
-- `Python` scripts to send request and receive responses to the AI LLM
-- AI LLM to use `Hydrogen`
+- C# only: `RubyPdfPlayer.LLM.Client` calls the LLM providers through their official C# SDKs (no Python)
+- LLM models: Claude Opus 5.5 (Anthropic) and Gemini 4 Hydrogen (Google), configured in the settings file
 
 ## Projects Folders structure
 ```mermaid

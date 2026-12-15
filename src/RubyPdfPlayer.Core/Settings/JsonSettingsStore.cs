@@ -17,10 +17,7 @@ public sealed class JsonSettingsStore(string filePath) : ISettingsStore
     };
 
     /// <summary><c>%USERPROFILE%\.rubypdfplayer\settings.json</c></summary>
-    public static string DefaultFilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        ".rubypdfplayer",
-        "settings.json");
+    public static string DefaultFilePath => AppFolders.SettingsFile;
 
     public string FilePath { get; } = string.IsNullOrWhiteSpace(filePath)
         ? throw new ArgumentException("The settings file path is empty.", nameof(filePath))
