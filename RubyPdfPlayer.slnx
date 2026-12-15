@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RubyPdfPlayer.Audio/RubyPdfPlayer.Audio.csproj" />
+    <Project Path="src/RubyPdfPlayer.Core/RubyPdfPlayer.Core.csproj" />
+    <Project Path="src/RubyPdfPlayer.LLM.Client/RubyPdfPlayer.LLM.Client.csproj" />
+    <Project Path="src/RubyPdfPlayer.UI/RubyPdfPlayer.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RubyPdfPlayer.Audio.Tests/RubyPdfPlayer.Audio.Tests.csproj" />
+    <Project Path="tests/RubyPdfPlayer.Core.Tests/RubyPdfPlayer.Core.Tests.csproj" />
+    <Project Path="tests/RubyPdfPlayer.LLM.Client.Tests/RubyPdfPlayer.LLM.Client.Tests.csproj" />
+    <Project Path="tests/RubyPdfPlayer.UI.Tests/RubyPdfPlayer.UI.Tests.csproj" />
+  </Folder>
+</Solution>
