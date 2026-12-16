@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RubyPdfPlayer.Core.Exercises;
 
 /// <summary>
@@ -21,8 +23,10 @@ public sealed class ExerciseDocument
     public List<Segment> Segments { get; set; } = [];
 
     /// <summary>All segment texts joined, for the character limit check.</summary>
+    [JsonIgnore]
     public string FullText => string.Concat(Segments.Select(s => s.Text));
 
     /// <summary>The number of people in the text; the narrator doesn't count.</summary>
+    [JsonIgnore]
     public int PersonCount => Speakers.Count(s => !s.IsNarrator);
 }

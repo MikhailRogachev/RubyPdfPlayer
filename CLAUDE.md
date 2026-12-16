@@ -14,9 +14,15 @@ This project is designed to assist language school students with listening compr
 - It holds the default model, the list of models the user can choose, and one API key per provider
 - The user chooses the model in the UI. Claude Opus 5.5 is the default and is preselected
 - Models for now: Claude Opus 5.5 (`claude-opus-5-5`, Anthropic) and Gemini 4 Hydrogen (Google). The user fills in the Gemini model ID; never guess it
+- Each model has `maxOutputTokens` (default 32,000): the most tokens it may write, including its thinking. It is a technical limit and doesn't replace the 10,000-character limit
 - API keys are stored as plain text for now (no encryption). Never log or print them
 - On first run the file is created with defaults. An existing file is never overwritten when it can't be parsed: report the error instead
 - Tests never touch the real settings file: they use a temporary folder
+
+## Logging
+- Log files: `%USERPROFILE%\.rubypdfplayer\logs\log-<date>.txt`, one per day, the last 14 are kept. Set up with Serilog in `App.xaml.cs`
+- The other projects log through `ILogger` only
+- Never log API keys or the text of a PDF
 
 ## LLM client
 `RubyPdfPlayer.LLM.Client` turns a PDF into an exercise JSON file for `RubyPdfPlayer.Audio`. Its architecture and rules are in `src/RubyPdfPlayer.LLM.Client/CLAUDE.md`: read that file before changing the project or calling it from the UI
@@ -43,6 +49,7 @@ This project is designed to assist language school students with listening compr
   ]
 }
 ```
+- The file has only the fields shown above. Mark computed properties of the model classes with `[JsonIgnore]`
 - `gender` is `female`, `male` or `unknown`. Narration and headings go to the narrator, who is not counted as a person
 - A plain text (not a dialogue) has one speaker, or only the narrator
 

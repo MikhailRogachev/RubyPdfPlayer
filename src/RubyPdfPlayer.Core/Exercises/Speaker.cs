@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RubyPdfPlayer.Core.Exercises;
 
 /// <summary>A person in the text, or the narrator.</summary>
@@ -9,5 +11,6 @@ public sealed record Speaker(string Id, string Name, Gender Gender)
     /// <summary>The narrator's id. Narration, headings and instructions belong to the narrator, who is not counted as a person.</summary>
     public const string NarratorId = "N";
 
+    [JsonIgnore]
     public bool IsNarrator => Id == NarratorId;
 }

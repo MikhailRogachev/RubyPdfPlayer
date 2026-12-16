@@ -32,6 +32,7 @@ public sealed class GeminiLlmProvider : ILlmProvider
         var config = new GenerateContentConfig
         {
             SystemInstruction = new Content { Parts = [new Part { Text = request.SystemPrompt }] },
+            MaxOutputTokens = request.MaxOutputTokens,
             ResponseMimeType = "application/json",
             ResponseJsonSchema = ExerciseResponseSchema.AsElement(),
         };
@@ -58,7 +59,7 @@ public sealed class GeminiLlmProvider : ILlmProvider
         var candidate = response.Candidates?.FirstOrDefault();
         if (candidate?.FinishReason == FinishReason.MaxTokens)
         {
-            throw new LlmApiException("The model's answer was cut off because it was too long.");
+            throw LlmApiException.AnswerCutOff(request);
         }
 
         var finishReason = candidate?.FinishReason;

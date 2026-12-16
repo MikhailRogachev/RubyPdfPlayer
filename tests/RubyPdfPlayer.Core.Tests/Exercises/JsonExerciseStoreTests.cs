@@ -1,3 +1,4 @@
+using System.Text.Json;
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Settings;
 
@@ -88,6 +89,37 @@ public class JsonExerciseStoreTests
     }
 
     [Test]
+    public void Save_WritesOnlyTheFieldsOfTheFormat()
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(_store.Save(CreateExercise())));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FieldNames(json.RootElement),
+                Is.EqualTo(new[] { "sourcePdf", "model", "createdAt", "language", "speakers", "segments" }));
+            Assert.That(FieldNames(json.RootElement.GetProperty("speakers")[0]), Is.EqualTo(new[] { "id", "name", "gender" }));
+            Assert.That(FieldNames(json.RootElement.GetProperty("segments")[0]), Is.EqualTo(new[] { "speaker", "text" }));
+        });
+    }
+
+    [Test]
+    public void Load_OldFileWithExtraFields_IsRead()
+    {
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, "old.json");
+        File.WriteAllText(path, """
+            {
+              "sourcePdf": "old.pdf", "language": "de",
+              "speakers": [ { "id": "N", "name": "Narrator", "gender": "unknown", "isNarrator": true } ],
+              "segments": [ { "speaker": "N", "text": "Im Café." } ],
+              "fullText": "Im Café.", "personCount": 0
+            }
+            """);
+
+        Assert.That(_store.Load(path).FullText, Is.EqualTo("Im Café."));
+    }
+
+    [Test]
     public void SaveThenLoad_RoundTrips()
     {
         var saved = CreateExercise();
@@ -164,6 +196,8 @@ public class JsonExerciseStoreTests
     {
         Assert.Throws<ArgumentException>(() => _ = new JsonExerciseStore(folder));
     }
+
+    private static string[] FieldNames(JsonElement element) => [.. element.EnumerateObject().Select(p => p.Name)];
 
     private static ExerciseDocument CreateExercise() => new()
     {

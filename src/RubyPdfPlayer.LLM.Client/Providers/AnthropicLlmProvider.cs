@@ -13,9 +13,6 @@ namespace RubyPdfPlayer.LLM.Client.Providers;
 /// </summary>
 public sealed class AnthropicLlmProvider : ILlmProvider
 {
-    // Up to 10,000 characters of text plus JSON structure fits well within this.
-    private const int MaxTokens = 16000;
-
     public LlmProvider Provider => LlmProvider.Anthropic;
 
     public async Task<LlmResponse> RecognizeAsync(LlmRequest request, CancellationToken cancellationToken = default)
@@ -27,7 +24,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         var parameters = new MessageCreateParams
         {
             Model = request.ModelId,
-            MaxTokens = MaxTokens,
+            MaxTokens = request.MaxOutputTokens,
             System = request.SystemPrompt,
             OutputConfig = new BetaOutputConfig
             {
@@ -72,7 +69,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
 
         if (response.StopReason == "max_tokens")
         {
-            throw new LlmApiException("The model's answer was cut off because it was too long.");
+            throw LlmApiException.AnswerCutOff(request);
         }
 
         var json = string.Concat(response.Content

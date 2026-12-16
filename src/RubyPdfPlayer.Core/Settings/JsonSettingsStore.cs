@@ -63,6 +63,14 @@ public sealed class JsonSettingsStore(string filePath) : ISettingsStore
         }
 
         settings.Normalize();
+
+        var invalid = settings.Models.Find(m => m.MaxOutputTokens <= 0);
+        if (invalid is not null)
+        {
+            throw new SettingsException(
+                $"The settings file is not valid: maxOutputTokens of {invalid.DisplayName} must be greater than 0.", FilePath);
+        }
+
         return settings;
     }
 

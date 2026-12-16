@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RubyPdfPlayer.Core.Settings;
 
 /// <summary>The credentials for one provider. Stored as plain text in the settings file.</summary>
@@ -5,6 +7,7 @@ public sealed class ProviderCredentials
 {
     public string ApiKey { get; set; } = string.Empty;
 
+    [JsonIgnore]
     public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
 
     /// <summary>Never prints the key, so it can't end up in logs or error messages.</summary>

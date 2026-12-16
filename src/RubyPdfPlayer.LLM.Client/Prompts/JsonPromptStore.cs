@@ -57,13 +57,20 @@ public sealed class JsonPromptStore(string filePath) : IPromptStore
         else
         {
             json = DefaultPromptJson;
-            var directory = Path.GetDirectoryName(Path.GetFullPath(FilePath));
-            if (!string.IsNullOrEmpty(directory))
+            try
             {
-                Directory.CreateDirectory(directory);
-            }
+                var directory = Path.GetDirectoryName(Path.GetFullPath(FilePath));
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
 
-            File.WriteAllText(FilePath, json);
+                File.WriteAllText(FilePath, json);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new PromptException($"The prompt file can't be created: {ex.Message}", FilePath, ex);
+            }
         }
 
         PromptTemplate? prompt;

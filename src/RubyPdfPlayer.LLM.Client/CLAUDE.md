@@ -41,9 +41,9 @@ flowchart TD
 
 ## Dependency injection
 - `AddLlmClient()` in `LlmClientServiceCollectionExtensions` registers this project's services as singletons. Register a new service there, and keep the classes stateless
-- The application registers the shared services: `AppSettings` (loaded before the container is built) and `IExerciseStore`
+- The application registers the shared services: `AppSettings` (loaded before the container is built) and `IExerciseStore`, and logging
 - The container is built only in `App.xaml.cs` of `RubyPdfPlayer.UI`. Classes get their dependencies through the constructor and never take `IServiceProvider`
-- This project references only `Microsoft.Extensions.DependencyInjection.Abstractions`, not the container
+- This project references only `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Logging.Abstractions`, not the container or Serilog
 
 ## Processing steps
 `ProcessAsync` runs these in order and stops at the first problem. Steps 1 to 4 cost nothing: keep every check that doesn't need the model before step 5.
@@ -54,12 +54,16 @@ flowchart TD
 | 2. Inspect the PDF: readable, no password, no form elements, page limit | `InvalidPdf`, `PasswordProtected`, `HasFormElements`, `TooManyPages` |
 | 3. Check whether the exercise file exists | `AlreadyExists` (the UI asks, then calls again with `overwrite: true`) |
 | 4. Load the prompt and fill in the limits | `PromptError` |
-| 5. Send the PDF and the prompt to the model | `ApiError`, `Refused`, `Cancelled` |
+| 5. Send the PDF and the prompt to the model | `ApiError`, `TimedOut`, `Refused`, `Cancelled` |
 | 6. Check the answer: format, language, character limit | `InvalidResponse`, `UnsupportedLanguage`, `TooManyCharacters` |
 | 7. Save the exercise file | `SaveFailed` |
 
 ## Rules
 - Expected problems come back as a `RecognitionResult` with a message for the user, not as an exception. Only `Success` writes a file
+- Every failure is logged through `Fail` in `PdfRecognitionService`, with the exception if there is one. Return failures only through `Fail`
+- File errors (locked, no access, can't be created) stop the process like any other failure
+- Every provider sends `LlmRequest.MaxOutputTokens` to its API, and throws `LlmApiException.AnswerCutOff` when the model reaches it. Never save a cut-off answer
+- `ModelTimeout` (5 minutes) limits the whole model call, including the SDK's retries. `Cancelled` is only for the user's own cancel; any other cancellation is `TimedOut`
 - The user chooses the model in the UI, which passes it to `ProcessAsync`. Without one, the default model from the settings is used. Choosing a model never changes the default, and an unavailable model is never replaced by another one
 - If the model declines a PDF, the result is `Refused`. Never retry with another model, and keep the providers' own fallback features off (such as Claude's server-side fallback): the user can choose another model in the UI
 - Only the provider classes use the provider SDKs, and they turn SDK exceptions into `LlmApiException`. Only `PdfInspector` uses PdfPig

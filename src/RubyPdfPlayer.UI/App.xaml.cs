@@ -1,9 +1,11 @@
-﻿using System.Windows;
+﻿using System.IO;
+using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
 using RubyPdfPlayer.LLM.Client;
+using Serilog;
 
 namespace RubyPdfPlayer.UI;
 
@@ -51,6 +53,16 @@ public partial class App : Application
     private ServiceProvider CreateServices(AppSettings settings)
     {
         var services = new ServiceCollection();
+
+        // One log file per day; the last 14 are kept.
+        services.AddLogging(logging => logging.AddSerilog(
+            new LoggerConfiguration()
+                .WriteTo.File(
+                    Path.Combine(AppFolders.LogsFolder, "log-.txt"),
+                    rollingInterval: RollingInterval.Day,
+                    retainedFileCountLimit: 14)
+                .CreateLogger(),
+            dispose: true));
 
         services.AddSingleton(_settingsStore);
         services.AddSingleton(settings);
