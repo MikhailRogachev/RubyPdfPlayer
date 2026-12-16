@@ -1,6 +1,9 @@
 ﻿using System.Windows;
+using Microsoft.Extensions.DependencyInjection;
+using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
+using RubyPdfPlayer.LLM.Client;
 
 namespace RubyPdfPlayer.UI;
 
@@ -11,16 +14,16 @@ public partial class App : Application
 {
     private readonly ISettingsStore _settingsStore = new JsonSettingsStore();
 
-    /// <summary>The settings loaded at startup: the model list and the provider credentials.</summary>
-    public AppSettings Settings { get; private set; } = new();
+    private ServiceProvider? _services;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        AppSettings settings;
         try
         {
-            Settings = _settingsStore.Load();
+            settings = _settingsStore.Load();
         }
         catch (SettingsException ex)
         {
@@ -33,7 +36,28 @@ public partial class App : Application
             return;
         }
 
-        MainWindow = new MainWindow();
+        _services = CreateServices(settings);
+        MainWindow = _services.GetRequiredService<MainWindow>();
         MainWindow.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _services?.Dispose();
+        base.OnExit(e);
+    }
+
+    /// <summary>The only place where the application's services are put together.</summary>
+    private ServiceProvider CreateServices(AppSettings settings)
+    {
+        var services = new ServiceCollection();
+
+        services.AddSingleton(_settingsStore);
+        services.AddSingleton(settings);
+        services.AddSingleton<IExerciseStore>(_ => new JsonExerciseStore());
+        services.AddLlmClient();
+        services.AddSingleton<MainWindow>();
+
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
     }
 }

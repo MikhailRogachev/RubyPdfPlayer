@@ -54,21 +54,21 @@ public class InputLimitsValidatorTests
     }
 
     [Test]
-    public void CheckPdf_UsesPageCounter()
+    public void CheckPdf_UsesPdfInspector()
     {
-        var counter = new FakePageCounter(4);
+        var inspector = new FakePdfInspector(4);
 
-        var result = InputLimitsValidator.CheckPdf("exercise.pdf", counter);
+        var result = InputLimitsValidator.CheckPdf("exercise.pdf", inspector);
 
         Assert.Multiple(() =>
         {
-            Assert.That(counter.RequestedPath, Is.EqualTo("exercise.pdf"));
+            Assert.That(inspector.RequestedPath, Is.EqualTo("exercise.pdf"));
             Assert.That(result.Violation, Is.EqualTo(LimitViolation.TooManyPages));
         });
     }
 
     [Test]
-    public void CheckPdf_NullCounter_Throws()
+    public void CheckPdf_NullInspector_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => InputLimitsValidator.CheckPdf("exercise.pdf", null!));
     }
@@ -77,7 +77,7 @@ public class InputLimitsValidatorTests
     [TestCase(" ")]
     public void CheckPdf_EmptyPath_Throws(string path)
     {
-        Assert.Throws<ArgumentException>(() => InputLimitsValidator.CheckPdf(path, new FakePageCounter(1)));
+        Assert.Throws<ArgumentException>(() => InputLimitsValidator.CheckPdf(path, new FakePdfInspector(1)));
     }
 
     [TestCase(0)]
@@ -123,7 +123,7 @@ public class InputLimitsValidatorTests
         Assert.Throws<ArgumentNullException>(() => InputLimitsValidator.CheckText(null!));
     }
 
-    private sealed class FakePageCounter(int pages) : IPdfPageCounter
+    private sealed class FakePdfInspector(int pages) : IPdfInspector
     {
         public string? RequestedPath { get; private set; }
 

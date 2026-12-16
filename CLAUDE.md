@@ -7,26 +7,19 @@ This project is designed to assist language school students with listening compr
 - The recognized text has at most 10,000 characters. Check it on the LLM result, and reject a longer text with an error: never truncate it silently
 - Keep both values in one place in `RubyPdfPlayer.Core` and use them from there; never hard-code them elsewhere
 - The LLM prompt states both limits too
+- A PDF file must not be password-protected and must not contain form elements. Check both before uploading it to the LLM, and notify the user with the reason
 
 ## Settings
 - All settings are in one file: `%USERPROFILE%\.rubypdfplayer\settings.json`, loaded when the application starts
 - It holds the default model, the list of models the user can choose, and one API key per provider
+- The user chooses the model in the UI. Claude Opus 5.5 is the default and is preselected
 - Models for now: Claude Opus 5.5 (`claude-opus-5-5`, Anthropic) and Gemini 4 Hydrogen (Google). The user fills in the Gemini model ID; never guess it
 - API keys are stored as plain text for now (no encryption). Never log or print them
 - On first run the file is created with defaults. An existing file is never overwritten when it can't be parsed: report the error instead
 - Tests never touch the real settings file: they use a temporary folder
 
 ## LLM client
-`RubyPdfPlayer.LLM.Client` turns a PDF into an exercise JSON file for `RubyPdfPlayer.Audio`:
-1. Check the page limit, then upload the PDF to the LLM with the predefined prompt
-2. Receive the recognized text, split by speaker
-3. Check the character limit, then create the exercise JSON file
-4. Save it to the exercises folder, where `RubyPdfPlayer.Audio` reads it
-
-- The model used is the default model from the settings file
-- The prompt is kept in `%USERPROFILE%\.rubypdfplayer\prompt.json`, not in code, so it can be edited without rebuilding. On first run it is created with the default prompt; an existing file is never overwritten
-- PDF languages: German (`de`), English (`en`), Russian (`ru`). Each PDF has exactly one language, stored once in the top-level `language` field
-- Never call a real LLM API in the tests that `dotnet test` runs: use a fake provider
+`RubyPdfPlayer.LLM.Client` turns a PDF into an exercise JSON file for `RubyPdfPlayer.Audio`. Its architecture and rules are in `src/RubyPdfPlayer.LLM.Client/CLAUDE.md`: read that file before changing the project or calling it from the UI
 
 ## Exercise files
 - Folder: `%USERPROFILE%\.rubypdfplayer\exercises\`, one `<pdf name>.json` per PDF
@@ -66,6 +59,7 @@ This project is designed to assist language school students with listening compr
 ## Technologies
 - WPF
 - MVVM
+- Dependency injection: `Microsoft.Extensions.DependencyInjection`. The container is built in `App.xaml.cs`; each project registers its own services in an `Add...` extension method
 - `TargetFramework`: `net10.0` for `RubyPdfPlayer.Core` and `RubyPdfPlayer.Core.Tests` (Core has no WPF dependency)
 - `TargetFramework`: `net10.0-windows10.0.19041.0` for `RubyPdfPlayer.UI` and `RubyPdfPlayer.UI.Tests`
 - `TargetFramework`: `net10.0` for `RubyPdfPlayer.Audio` and `RubyPdfPlayer.Audio.Tests`

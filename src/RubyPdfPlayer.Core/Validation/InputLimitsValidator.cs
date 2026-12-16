@@ -25,12 +25,12 @@ public static class InputLimitsValidator
     /// Reads the page count of the PDF at <paramref name="pdfPath"/> and checks it.
     /// Call this before the PDF is uploaded to the LLM.
     /// </summary>
-    public static LimitCheckResult CheckPdf(string pdfPath, IPdfPageCounter pageCounter)
+    public static LimitCheckResult CheckPdf(string pdfPath, IPdfInspector pdfInspector)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pdfPath);
-        ArgumentNullException.ThrowIfNull(pageCounter);
+        ArgumentNullException.ThrowIfNull(pdfInspector);
 
-        return CheckPageCount(pageCounter.GetPageCount(pdfPath));
+        return CheckPageCount(pdfInspector.GetPageCount(pdfPath));
     }
 
     /// <summary>
