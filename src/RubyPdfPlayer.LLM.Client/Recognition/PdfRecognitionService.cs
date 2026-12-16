@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
@@ -11,7 +13,7 @@ namespace RubyPdfPlayer.LLM.Client.Recognition;
 /// Turns a PDF into an exercise JSON file for Audio:
 /// check pages → send PDF and prompt to the model → check the answer and the characters → save.
 /// Never throws for expected problems: every outcome comes back as a <see cref="RecognitionResult"/>
-/// whose message the UI shows to the user. No file is written unless the result is Success.
+/// whose message the UI shows to the user. Every failure is logged. No file is written unless the result is Success.
 /// </summary>
 public sealed class PdfRecognitionService(
     AppSettings settings,
@@ -19,8 +21,14 @@ public sealed class PdfRecognitionService(
     IPromptStore promptStore,
     ILlmProviderFactory providerFactory,
     IExerciseStore exerciseStore,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ILogger<PdfRecognitionService>? logger = null)
 {
+    /// <summary>The longest time to wait for the model, including the SDK's own retries.</summary>
+    public static readonly TimeSpan ModelTimeout = TimeSpan.FromMinutes(5);
+
+    private readonly ILogger _logger = logger ?? NullLogger<PdfRecognitionService>.Instance;
+
     /// <param name="pdfPath">The PDF to process.</param>
     /// <param name="model">The model the user chose in the UI, or <c>null</c> for the default model from the settings.</param>
     /// <param name="overwrite">
@@ -48,13 +56,17 @@ public sealed class PdfRecognitionService(
         {
             pages = InputLimitsValidator.CheckPdf(pdfPath, pdfInspector);
         }
-        catch (FileNotFoundException)
+        catch (FileNotFoundException ex)
         {
-            return Fail(RecognitionStatus.InvalidPdf, $"The file {pdfName} was not found.");
+            return Fail(RecognitionStatus.InvalidPdf, $"The file {pdfName} was not found.", ex);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException ex)
         {
-            return Fail(RecognitionStatus.InvalidPdf, $"{pdfName} is not a readable PDF file.");
+            return Fail(RecognitionStatus.InvalidPdf, $"{pdfName} is not a readable PDF file.", ex);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return CannotRead(pdfName, ex);
         }
         catch (UnsupportedPdfException ex)
         {
@@ -87,35 +99,43 @@ public sealed class PdfRecognitionService(
         }
         catch (PromptException ex)
         {
-            return Fail(RecognitionStatus.PromptError, $"{ex.Message} File: {ex.FilePath}");
+            return Fail(RecognitionStatus.PromptError, $"{ex.Message} File: {ex.FilePath}", ex);
         }
 
         // 5. Call the model
         LlmResponse response;
+        using var timeout = new CancellationTokenSource(ModelTimeout, timeProvider);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
         {
             var provider = providerFactory.Get(model.Provider);
-            var pdfBytes = await File.ReadAllBytesAsync(pdfPath, cancellationToken);
+            var pdfBytes = await File.ReadAllBytesAsync(pdfPath, stop.Token);
             var credentials = settings.Credentials[model.Provider];
             response = await provider.RecognizeAsync(
-                new LlmRequest(model.Id, credentials.ApiKey, pdfBytes, prompt.System, prompt.User),
-                cancellationToken);
+                new LlmRequest(model.Id, credentials.ApiKey, pdfBytes, prompt.System, prompt.User, model.MaxOutputTokens),
+                stop.Token);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return Fail(RecognitionStatus.Cancelled, "Cancelled.");
         }
+        catch (OperationCanceledException ex)
+        {
+            // Our own time limit or the SDK's: the user didn't cancel.
+            return Fail(RecognitionStatus.TimedOut,
+                $"{model.DisplayName} took too long to answer, so {pdfName} was not processed. Try again later or choose another model.", ex);
+        }
         catch (LlmApiException ex)
         {
-            return Fail(RecognitionStatus.ApiError, ex.Message);
+            return Fail(RecognitionStatus.ApiError, ex.Message, ex);
         }
         catch (NotSupportedException ex)
         {
-            return Fail(RecognitionStatus.ModelUnavailable, ex.Message);
+            return Fail(RecognitionStatus.ModelUnavailable, ex.Message, ex);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Fail(RecognitionStatus.InvalidPdf, $"{pdfName} can't be read: {ex.Message}");
+            return CannotRead(pdfName, ex);
         }
 
         if (response.IsRefused)
@@ -131,7 +151,7 @@ public sealed class PdfRecognitionService(
         }
         catch (InvalidDataException ex)
         {
-            return Fail(RecognitionStatus.InvalidResponse, ex.Message);
+            return Fail(RecognitionStatus.InvalidResponse, ex.Message, ex);
         }
 
         if (!LlmExerciseResponse.TryGetLanguage(answer.Language, out var language))
@@ -166,9 +186,21 @@ public sealed class PdfRecognitionService(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Fail(RecognitionStatus.SaveFailed, $"The exercise file {jsonPath} can't be saved: {ex.Message}");
+            return Fail(RecognitionStatus.SaveFailed, $"The exercise file {jsonPath} can't be saved: {ex.Message}", ex);
         }
     }
 
-    private static RecognitionResult Fail(RecognitionStatus status, string message) => new(status, message);
+    private RecognitionResult CannotRead(string pdfName, Exception exception) => Fail(RecognitionStatus.InvalidPdf,
+        $"{pdfName} can't be read. Check that no other program has locked it and that you have access to it.", exception);
+
+    /// <summary>Logs the failure and returns it for the UI. Messages never contain API keys or the text of the PDF.</summary>
+    private RecognitionResult Fail(RecognitionStatus status, string message, Exception? exception = null)
+    {
+        var level = exception is not null ? LogLevel.Error
+            : status == RecognitionStatus.Cancelled ? LogLevel.Information
+            : LogLevel.Warning;
+        _logger.Log(level, exception, "PDF recognition stopped with {Status}: {Message}", status, message);
+
+        return new RecognitionResult(status, message);
+    }
 }

@@ -143,6 +143,52 @@ public class JsonSettingsStoreTests
     }
 
     [Test]
+    public void Load_ModelWithoutMaxOutputTokens_UsesDefault()
+    {
+        WriteModel("""{ "id": "x", "displayName": "X", "provider": "Google" }""");
+
+        Assert.That(new JsonSettingsStore(_filePath).Load().Models[0].MaxOutputTokens, Is.EqualTo(32_000));
+    }
+
+    [Test]
+    public void Load_ModelWithMaxOutputTokens_UsesIt()
+    {
+        WriteModel("""{ "id": "x", "displayName": "X", "provider": "Google", "maxOutputTokens": 50000 }""");
+
+        Assert.That(new JsonSettingsStore(_filePath).Load().Models[0].MaxOutputTokens, Is.EqualTo(50_000));
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void Load_MaxOutputTokensNotPositive_ThrowsSettingsException(int value)
+    {
+        WriteModel($$"""{ "id": "x", "displayName": "X", "provider": "Google", "maxOutputTokens": {{value}} }""");
+
+        var ex = Assert.Throws<SettingsException>(() => new JsonSettingsStore(_filePath).Load());
+
+        Assert.That(ex!.Message, Does.Contain("maxOutputTokens of X"));
+    }
+
+    [Test]
+    public void Save_WritesMaxOutputTokensButNoComputedFields()
+    {
+        new JsonSettingsStore(_filePath).Save(AppSettings.CreateDefault());
+        var json = File.ReadAllText(_filePath);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(json, Does.Contain("\"maxOutputTokens\": 32000"));
+            Assert.That(json, Does.Not.Contain("hasApiKey"));
+        });
+    }
+
+    private void WriteModel(string model)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        File.WriteAllText(_filePath, $$"""{ "models": [ {{model}} ] }""");
+    }
+
+    [Test]
     public void Load_JsonNull_ThrowsSettingsException()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);

@@ -9,7 +9,7 @@ public enum RecognitionStatus
     /// <summary>A file for this PDF already exists. The UI asks the user, then calls again with overwrite.</summary>
     AlreadyExists,
 
-    /// <summary>The PDF file is missing or not a readable PDF.</summary>
+    /// <summary>The PDF file is missing, can't be read, or is not a readable PDF.</summary>
     InvalidPdf,
 
     /// <summary>The PDF is password-protected. The LLM was not called.</summary>
@@ -24,11 +24,14 @@ public enum RecognitionStatus
     /// <summary>The model has no ID or no API key, or the default model is not in the model list.</summary>
     ModelUnavailable,
 
-    /// <summary>The prompt file can't be read or is not valid.</summary>
+    /// <summary>The prompt file can't be created or read, or is not valid.</summary>
     PromptError,
 
     /// <summary>The provider's API failed.</summary>
     ApiError,
+
+    /// <summary>The model took too long to answer.</summary>
+    TimedOut,
 
     /// <summary>The model declined to process the PDF.</summary>
     Refused,

@@ -86,6 +86,18 @@ public class JsonPromptStoreTests
         });
     }
 
+    [Test]
+    public void Load_FileCannotBeCreated_ThrowsPromptException()
+    {
+        // A file where the folder should be makes the folder impossible to create.
+        Directory.CreateDirectory(_tempDir);
+        File.WriteAllText(Path.GetDirectoryName(_filePath)!, "not a folder");
+
+        var ex = Assert.Throws<PromptException>(() => new JsonPromptStore(_filePath).Load());
+
+        Assert.That(ex!.Message, Does.Contain("can't be created"));
+    }
+
     [TestCase("{ not json")]
     [TestCase("""{ "system": "a plain string", "user": ["x"] }""")]
     [TestCase("""{ "system": [], "user": ["x"] }""")]

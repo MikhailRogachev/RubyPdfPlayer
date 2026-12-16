@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
@@ -105,6 +106,16 @@ public class PdfRecognitionServiceTests
             Assert.That(request.UserPrompt, Is.EqualTo("Recognize."));
             Assert.That(request.ToString(), Does.Not.Contain("anthropic-key"));
         });
+    }
+
+    [Test]
+    public async Task MaxOutputTokens_OfTheModelIsSentToProvider()
+    {
+        _settings.Models[0] = _settings.Models[0] with { MaxOutputTokens = 12_345 };
+
+        await CreateService().ProcessAsync(_pdfPath);
+
+        Assert.That(_anthropic.LastRequest!.MaxOutputTokens, Is.EqualTo(12_345));
     }
 
     [Test]
@@ -316,6 +327,89 @@ public class PdfRecognitionServiceTests
         AssertFailed(result, RecognitionStatus.Cancelled);
     }
 
+    [Test]
+    public async Task SdkTimeout_IsTimedOutNotCancelled()
+    {
+        _anthropic.Error = new TaskCanceledException("timeout", new TimeoutException());
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.TimedOut, "Claude Opus 5.5", "too long", "Lektion5.pdf");
+    }
+
+    [Test]
+    public async Task ModelNeverAnswers_IsStoppedByTimeLimit()
+    {
+        _anthropic.NeverAnswers = true;
+        var service = new PdfRecognitionService(
+            _settings, _pdfInspector, _promptStore, new LlmProviderFactory(_anthropic, _google), _exerciseStore,
+            new ImmediateTimerProvider());
+
+        var result = await service.ProcessAsync(_pdfPath).WaitAsync(TimeSpan.FromSeconds(10));
+
+        AssertFailed(result, RecognitionStatus.TimedOut, "too long");
+    }
+
+    [Test]
+    public async Task UserCancelsWhileModelWorks_IsCancelled()
+    {
+        _anthropic.NeverAnswers = true;
+        using var cancellation = new CancellationTokenSource();
+
+        var running = CreateService().ProcessAsync(_pdfPath, cancellationToken: cancellation.Token);
+        cancellation.Cancel();
+        var result = await running.WaitAsync(TimeSpan.FromSeconds(10));
+
+        AssertFailed(result, RecognitionStatus.Cancelled);
+    }
+
+    [Test]
+    public async Task PdfCannotBeInspected_IsInvalidPdf([Values] bool noAccess)
+    {
+        _pdfInspector.Error = noAccess ? new UnauthorizedAccessException() : new IOException("locked");
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, RecognitionStatus.InvalidPdf, "Lektion5.pdf", "can't be read");
+        Assert.That(_anthropic.Calls, Is.Zero);
+    }
+
+    [Test]
+    public async Task PdfCannotBeReadForUpload_IsInvalidPdf()
+    {
+        // Reading a folder as a file fails with UnauthorizedAccessException.
+        var folder = Path.Combine(_tempDir, "folder.pdf");
+        Directory.CreateDirectory(folder);
+
+        var result = await CreateService().ProcessAsync(folder);
+
+        AssertFailed(result, RecognitionStatus.InvalidPdf, "folder.pdf", "can't be read");
+        Assert.That(_anthropic.Calls, Is.Zero);
+    }
+
+    [Test]
+    public async Task Failure_IsLoggedWithExceptionAndWithoutKey()
+    {
+        var logger = new FakeLogger();
+        var error = new TaskCanceledException();
+        _anthropic.Error = error;
+        var service = new PdfRecognitionService(
+            _settings, _pdfInspector, _promptStore, new LlmProviderFactory(_anthropic, _google), _exerciseStore,
+            new FixedTimeProvider(Now), logger);
+
+        var result = await service.ProcessAsync(_pdfPath);
+
+        Assert.That(logger.Entries, Has.Count.EqualTo(1));
+        var (level, exception, message) = logger.Entries[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(level, Is.EqualTo(LogLevel.Error));
+            Assert.That(exception, Is.SameAs(error));
+            Assert.That(message, Does.Contain("TimedOut").And.Contain(result.Message));
+            Assert.That(message, Does.Not.Contain("anthropic-key"));
+        });
+    }
+
     [TestCase("not json at all")]
     [TestCase("""{ "language": "de", "speakers": [], "segments": [ { "speaker": "S1", "text": "x" } ] }""")]
     public async Task BadAnswer_IsInvalidResponse(string json)
@@ -429,6 +523,8 @@ public class PdfRecognitionServiceTests
 
         public Exception? Error { get; set; }
 
+        public bool NeverAnswers { get; set; }
+
         public int Calls { get; private set; }
 
         public LlmRequest? LastRequest { get; private set; }
@@ -438,8 +534,34 @@ public class PdfRecognitionServiceTests
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
             LastRequest = request;
+            if (NeverAnswers)
+            {
+                return Task.Delay(Timeout.Infinite, cancellationToken)
+                    .ContinueWith<LlmResponse>(_ => throw new OperationCanceledException(cancellationToken), TaskScheduler.Default);
+            }
+
             return Error is null ? Task.FromResult(Response) : Task.FromException<LlmResponse>(Error);
         }
+    }
+
+    /// <summary>Every time limit runs out at once.</summary>
+    private sealed class ImmediateTimerProvider : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, TimeSpan.FromMilliseconds(50), period);
+    }
+
+    private sealed class FakeLogger : ILogger<PdfRecognitionService>
+    {
+        public List<(LogLevel Level, Exception? Exception, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Entries.Add((logLevel, exception, formatter(state, exception)));
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

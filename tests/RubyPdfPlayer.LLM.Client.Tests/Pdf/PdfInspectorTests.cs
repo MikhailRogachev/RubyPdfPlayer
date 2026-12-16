@@ -67,6 +67,15 @@ public class PdfInspectorTests
         Assert.Throws<InvalidDataException>(() => new PdfInspector().GetPageCount(path));
     }
 
+    [Test]
+    public void GetPageCount_LockedFile_ThrowsIOException()
+    {
+        var path = CreatePdf(1);
+        using var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Throws<IOException>(() => new PdfInspector().GetPageCount(path));
+    }
+
     // Made with qpdf (RC4, 128 bit): a one-page PDF that needs the password "secret" to open.
     private const string NeedsPasswordPdf = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvUGFnZXMgMiAwIFIgL1R5cGUgL0NhdGFsb2cgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL0NvdW50IDEgL0tpZHMgWyAzIDAgUiBdIC9UeXBlIC9QYWdlcyA+PgplbmRvYmoKMyAwIG9iago8PCAvTWVkaWFCb3ggWyAwIDAgNTk1IDg0MiBdIC9QYXJlbnQgMiAwIFIgL1R5cGUgL1BhZ2UgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0ZpbHRlciAvU3RhbmRhcmQgL0xlbmd0aCAxMjggL08gPDBkYjU4NTVmYzUzMjY1NjllNzY1OTA2Y2FmNjRlNDQyOWE0YzIwZDZlOTk2ZmRlZjk2M2U5YjUwODBmOWUwODM+IC9QIC00IC9SIDMgL1UgPGZiYTI2M2QyNzBlMzI3ZDg5NjE4OGI5NGI2ZWM1YzY5MDEyMjQ1NmE5MWJhZTUxMzQyNzNhNmRiMTM0Yzg3YzQ+IC9WIDIgPj4KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY0IDAwMDAwIG4gCjAwMDAwMDAxMjMgMDAwMDAgbiAKMDAwMDAwMDE5NiAwMDAwMCBuIAp0cmFpbGVyIDw8IC9Sb290IDEgMCBSIC9TaXplIDUgL0lEIFs8YTQ1YmExYWExNWQ1Y2YzYmMyMzFlNmUxYjY5MjNlMDE+PGE0NWJhMWFhMTVkNWNmM2JjMjMxZTZlMWI2OTIzZTAxPl0gL0VuY3J5cHQgNCAwIFIgPj4Kc3RhcnR4cmVmCjQwMwolJUVPRgo=";
 

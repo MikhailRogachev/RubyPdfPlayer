@@ -1,7 +1,6 @@
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Validation;
 using UglyToad.PdfPig;
-using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Exceptions;
 using UglyToad.PdfPig.Tokens;
 
@@ -43,8 +42,9 @@ public sealed class PdfInspector : IPdfInspector
         {
             throw new UnsupportedPdfException(UnsupportedPdfReason.PasswordProtected, pdfPath, ex);
         }
-        catch (PdfDocumentFormatException ex)
+        catch (Exception ex) when (ex is not (UnsupportedPdfException or IOException or UnauthorizedAccessException))
         {
+            // PdfPig throws many exception types for damaged files, not only PdfDocumentFormatException.
             throw new InvalidDataException($"The file is not a readable PDF: {pdfPath}", ex);
         }
     }
