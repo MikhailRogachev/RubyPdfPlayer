@@ -98,6 +98,9 @@ Project references:
 ## Rules
 - Do not modify or delete existing tests just to make them pass. If a test fails, fix the implementation code. If you believe the bug is in the test itself, ask first
 - Never commit or push directly to `master`. Create a separate branch for each task
+- Never push to `master` from another branch (such as `git push origin HEAD:master`), and never force-push any branch
+- `.claude/settings.json` and `.claude/hooks/protect-master.ps1` enforce the Git rules. If they block a command, don't work around it: tell the user. Do not change these files without an explicit request
+- Never read the real `%USERPROFILE%\.rubypdfplayer\settings.json`: it holds the user's API keys
 - Run `dotnet test` before committing: all tests must pass
 - Ask before creating any commit. Ask again before any push: approval to commit is not approval to push
 - Do not install the GitHub CLI (`gh`)
