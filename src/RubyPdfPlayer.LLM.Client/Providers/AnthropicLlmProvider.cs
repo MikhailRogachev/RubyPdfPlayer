@@ -9,12 +9,10 @@ namespace RubyPdfPlayer.LLM.Client.Providers;
 /// <summary>
 /// Calls Claude through Anthropic's official C# SDK.
 /// The PDF is sent as a document, and structured output makes the answer follow <see cref="ExerciseResponseSchema"/>.
-/// Server-side fallback is on: if the model declines, the API retries on its recommended fallback model.
+/// Server-side fallback stays off: if the model declines, no other model is used instead of the one the user chose.
 /// </summary>
 public sealed class AnthropicLlmProvider : ILlmProvider
 {
-    private const string FallbackBeta = "server-side-fallback-2026-07-01";
-
     // Up to 10,000 characters of text plus JSON structure fits well within this.
     private const int MaxTokens = 16000;
 
@@ -30,8 +28,6 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         {
             Model = request.ModelId,
             MaxTokens = MaxTokens,
-            Betas = [FallbackBeta],
-            Fallbacks = new Default(),
             System = request.SystemPrompt,
             OutputConfig = new BetaOutputConfig
             {

@@ -1,6 +1,7 @@
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
+using RubyPdfPlayer.Core.Validation;
 using RubyPdfPlayer.LLM.Client.Prompts;
 using RubyPdfPlayer.LLM.Client.Providers;
 using RubyPdfPlayer.LLM.Client.Recognition;
@@ -31,7 +32,7 @@ public class PdfRecognitionServiceTests
     private string _tempDir = null!;
     private string _pdfPath = null!;
     private AppSettings _settings = null!;
-    private FakePageCounter _pageCounter = null!;
+    private FakePdfInspector _pdfInspector = null!;
     private FakePromptStore _promptStore = null!;
     private FakeProvider _anthropic = null!;
     private FakeProvider _google = null!;
@@ -48,7 +49,7 @@ public class PdfRecognitionServiceTests
         _settings = AppSettings.CreateDefault();
         _settings.Credentials[LlmProvider.Anthropic].ApiKey = "anthropic-key";
 
-        _pageCounter = new FakePageCounter(2);
+        _pdfInspector = new FakePdfInspector(2);
         _promptStore = new FakePromptStore();
         _anthropic = new FakeProvider(LlmProvider.Anthropic) { Response = LlmResponse.FromJson(AnswerJson) };
         _google = new FakeProvider(LlmProvider.Google) { Response = LlmResponse.FromJson(AnswerJson) };
@@ -62,7 +63,7 @@ public class PdfRecognitionServiceTests
     }
 
     private PdfRecognitionService CreateService() => new(
-        _settings, _pageCounter, _promptStore, new LlmProviderFactory(_anthropic, _google), _exerciseStore,
+        _settings, _pdfInspector, _promptStore, new LlmProviderFactory(_anthropic, _google), _exerciseStore,
         new FixedTimeProvider(Now));
 
     private string ExpectedJsonPath => Path.Combine(_tempDir, "exercises", "Lektion5.json");
@@ -124,9 +125,39 @@ public class PdfRecognitionServiceTests
     }
 
     [Test]
+    public async Task ChosenModel_IsUsedInsteadOfDefault()
+    {
+        var chosen = _settings.Models[1] with { Id = "gemini-test-id" };
+        _settings.Models[1] = chosen;
+        _settings.Credentials[LlmProvider.Google].ApiKey = "google-key";
+
+        var result = await CreateService().ProcessAsync(_pdfPath, chosen);
+
+        Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_google.LastRequest!.ModelId, Is.EqualTo("gemini-test-id"));
+            Assert.That(_anthropic.Calls, Is.Zero);
+            Assert.That(_exerciseStore.Load(result.JsonPath!).Model, Is.EqualTo("gemini-test-id"));
+            Assert.That(_settings.DefaultModel, Is.EqualTo("claude-opus-5-5"), "choosing a model doesn't change the default");
+        });
+    }
+
+    [Test]
+    public async Task ChosenModelWithoutApiKey_IsModelUnavailable()
+    {
+        var chosen = _settings.Models[1] with { Id = "gemini-test-id" };
+
+        var result = await CreateService().ProcessAsync(_pdfPath, chosen);
+
+        AssertFailed(result, RecognitionStatus.ModelUnavailable, "Gemini 4 Hydrogen", "Google API key");
+        Assert.That(_anthropic.Calls, Is.Zero, "the default model is not used instead");
+    }
+
+    [Test]
     public async Task TooManyPages_DoesNotCallModel()
     {
-        _pageCounter.Pages = 4;
+        _pdfInspector.Pages = 4;
 
         var result = await CreateService().ProcessAsync(_pdfPath);
 
@@ -137,7 +168,7 @@ public class PdfRecognitionServiceTests
     [Test]
     public async Task ThreePages_IsAllowed()
     {
-        _pageCounter.Pages = 3;
+        _pdfInspector.Pages = 3;
 
         var result = await CreateService().ProcessAsync(_pdfPath);
 
@@ -147,7 +178,7 @@ public class PdfRecognitionServiceTests
     [Test]
     public async Task MissingPdf_IsInvalidPdf()
     {
-        _pageCounter.Error = new FileNotFoundException();
+        _pdfInspector.Error = new FileNotFoundException();
 
         var result = await CreateService().ProcessAsync(Path.Combine(_tempDir, "missing.pdf"));
 
@@ -157,11 +188,24 @@ public class PdfRecognitionServiceTests
     [Test]
     public async Task UnreadablePdf_IsInvalidPdf()
     {
-        _pageCounter.Error = new InvalidDataException();
+        _pdfInspector.Error = new InvalidDataException();
 
         var result = await CreateService().ProcessAsync(_pdfPath);
 
         AssertFailed(result, RecognitionStatus.InvalidPdf, "not a readable PDF");
+    }
+
+    [TestCase(UnsupportedPdfReason.PasswordProtected, RecognitionStatus.PasswordProtected, "password-protected")]
+    [TestCase(UnsupportedPdfReason.HasFormElements, RecognitionStatus.HasFormElements, "form elements")]
+    public async Task UnsupportedPdf_IsReportedWithoutCallingModel(
+        UnsupportedPdfReason reason, RecognitionStatus expected, string messagePart)
+    {
+        _pdfInspector.Error = new UnsupportedPdfException(reason, _pdfPath);
+
+        var result = await CreateService().ProcessAsync(_pdfPath);
+
+        AssertFailed(result, expected, "Lektion5.pdf", messagePart);
+        Assert.That(_anthropic.Calls, Is.Zero);
     }
 
     [Test]
@@ -324,7 +368,7 @@ public class PdfRecognitionServiceTests
         var blocked = new JsonExerciseStore(Path.Combine(_tempDir, "blocked"));
         File.WriteAllText(Path.Combine(_tempDir, "blocked"), "not a folder");
         var service = new PdfRecognitionService(
-            _settings, _pageCounter, _promptStore, new LlmProviderFactory(_anthropic, _google), blocked,
+            _settings, _pdfInspector, _promptStore, new LlmProviderFactory(_anthropic, _google), blocked,
             new FixedTimeProvider(Now));
 
         var result = await service.ProcessAsync(_pdfPath);
@@ -359,7 +403,7 @@ public class PdfRecognitionServiceTests
         });
     }
 
-    private sealed class FakePageCounter(int pages) : IPdfPageCounter
+    private sealed class FakePdfInspector(int pages) : IPdfInspector
     {
         public int Pages { get; set; } = pages;
 

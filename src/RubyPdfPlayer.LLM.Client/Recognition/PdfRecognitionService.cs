@@ -2,7 +2,6 @@ using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
 using RubyPdfPlayer.Core.Validation;
-using RubyPdfPlayer.LLM.Client.Pdf;
 using RubyPdfPlayer.LLM.Client.Prompts;
 using RubyPdfPlayer.LLM.Client.Providers;
 
@@ -10,38 +9,32 @@ namespace RubyPdfPlayer.LLM.Client.Recognition;
 
 /// <summary>
 /// Turns a PDF into an exercise JSON file for Audio:
-/// check pages → send PDF and prompt to the default model → check the answer and the characters → save.
+/// check pages → send PDF and prompt to the model → check the answer and the characters → save.
 /// Never throws for expected problems: every outcome comes back as a <see cref="RecognitionResult"/>
 /// whose message the UI shows to the user. No file is written unless the result is Success.
 /// </summary>
 public sealed class PdfRecognitionService(
     AppSettings settings,
-    IPdfPageCounter pageCounter,
+    IPdfInspector pdfInspector,
     IPromptStore promptStore,
     ILlmProviderFactory providerFactory,
     IExerciseStore exerciseStore,
     TimeProvider timeProvider)
 {
-    /// <summary>Uses the real PDF reader, prompt file, providers, exercises folder and clock.</summary>
-    public PdfRecognitionService(AppSettings settings)
-        : this(settings, new PdfPigPageCounter(), new JsonPromptStore(), new LlmProviderFactory(),
-            new JsonExerciseStore(), TimeProvider.System)
-    {
-    }
-
     /// <param name="pdfPath">The PDF to process.</param>
+    /// <param name="model">The model the user chose in the UI, or <c>null</c> for the default model from the settings.</param>
     /// <param name="overwrite">
     /// <c>false</c>: return <see cref="RecognitionStatus.AlreadyExists"/> when the exercise file exists, so the UI can ask.
     /// <c>true</c>: the user agreed to replace it.
     /// </param>
     public async Task<RecognitionResult> ProcessAsync(
-        string pdfPath, bool overwrite = false, CancellationToken cancellationToken = default)
+        string pdfPath, LlmModel? model = null, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pdfPath);
         var pdfName = Path.GetFileName(pdfPath);
 
         // 1. Model and key
-        var model = settings.Models.FirstOrDefault(m => m.Id == settings.DefaultModel);
+        model ??= settings.Models.FirstOrDefault(m => m.Id == settings.DefaultModel);
         if (model is null || !settings.IsAvailable(model))
         {
             return Fail(RecognitionStatus.ModelUnavailable, model is null
@@ -49,11 +42,11 @@ public sealed class PdfRecognitionService(
                 : $"{model.DisplayName} can't be used: add its model ID and the {model.Provider} API key to settings.json.");
         }
 
-        // 2. Page limit, before anything is sent
+        // 2. PDF kind and page limit, before anything is sent
         LimitCheckResult pages;
         try
         {
-            pages = InputLimitsValidator.CheckPdf(pdfPath, pageCounter);
+            pages = InputLimitsValidator.CheckPdf(pdfPath, pdfInspector);
         }
         catch (FileNotFoundException)
         {
@@ -62,6 +55,14 @@ public sealed class PdfRecognitionService(
         catch (InvalidDataException)
         {
             return Fail(RecognitionStatus.InvalidPdf, $"{pdfName} is not a readable PDF file.");
+        }
+        catch (UnsupportedPdfException ex)
+        {
+            return ex.Reason == UnsupportedPdfReason.PasswordProtected
+                ? Fail(RecognitionStatus.PasswordProtected,
+                    $"{pdfName} is password-protected. Remove the protection and try again.")
+                : Fail(RecognitionStatus.HasFormElements,
+                    $"{pdfName} contains form elements, such as fields to fill in. Use a PDF without a form.");
         }
 
         if (!pages.IsValid)

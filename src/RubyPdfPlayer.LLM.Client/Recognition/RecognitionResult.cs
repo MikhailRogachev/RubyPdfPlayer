@@ -12,10 +12,16 @@ public enum RecognitionStatus
     /// <summary>The PDF file is missing or not a readable PDF.</summary>
     InvalidPdf,
 
+    /// <summary>The PDF is password-protected. The LLM was not called.</summary>
+    PasswordProtected,
+
+    /// <summary>The PDF has form elements. The LLM was not called.</summary>
+    HasFormElements,
+
     /// <summary>The PDF has more pages than allowed. The LLM was not called.</summary>
     TooManyPages,
 
-    /// <summary>The default model has no ID, has no API key, or is not in the model list.</summary>
+    /// <summary>The model has no ID or no API key, or the default model is not in the model list.</summary>
     ModelUnavailable,
 
     /// <summary>The prompt file can't be read or is not valid.</summary>
