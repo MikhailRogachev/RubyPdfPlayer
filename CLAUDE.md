@@ -12,6 +12,7 @@ This project is designed to assist language school students with listening compr
 ## Settings
 - All settings are in one file: `%USERPROFILE%\.rubypdfplayer\settings.json`, loaded when the application starts
 - It holds the default model, the list of models the user can choose, and one API key per provider
+- The Google Cloud Text-to-Speech key for the audio is in its own section: `speech.apiKey`. `credentials.Google` is only the Gemini key
 - The user chooses the model in the UI. Claude Opus 5.5 is the default and is preselected
 - Models for now: Claude Opus 5.5 (`claude-opus-5-5`, Anthropic) and Gemini 4 Hydrogen (Google). The user fills in the Gemini model ID; never guess it
 - Each model has `maxOutputTokens` (default 32,000): the most tokens it may write, including its thinking. It is a technical limit and doesn't replace the 10,000-character limit
@@ -34,6 +35,7 @@ This project is designed to assist language school students with listening compr
 
 ## Exercise files
 - Folder: `%USERPROFILE%\.rubypdfplayer\exercises\`, one `<pdf name>.<language>.json` per PDF and language, for example `Lektion5.de.json`
+- The choices for the audio (voices, speed, pause, narrator) are in `<pdf name>.<language>.audio.json` next to the exercise file. It is written by `RubyPdfPlayer.Audio`
 - The JSON model classes are in `RubyPdfPlayer.Core`, shared by `RubyPdfPlayer.LLM.Client` (writes) and `RubyPdfPlayer.Audio` (reads)
 - If the JSON file for a PDF and language already exists, ask the user whether to overwrite it. `RubyPdfPlayer.LLM.Client` reports it; the UI asks
 - On any failure (too many pages, too many characters, model unavailable, API error, invalid response), write no file and notify the user with the reason
@@ -62,7 +64,7 @@ This project is designed to assist language school students with listening compr
 - `RubyPdfPlayer.Core`: contains base classes, common interfaces, constants, enumerators
 - `RubyPdfPlayer.UI`: contains user interface. Its architecture and rules are in `src/RubyPdfPlayer.UI/CLAUDE.md`
 - `RubyPdfPlayer.LLM.Client`: contains services to connect to AI LLM models, send request and receive responses
-- `RubyPdfPlayer.Audio`: contains services to transform `RubyPdfPlayer.LLM.Client` responses to audio
+- `RubyPdfPlayer.Audio`: contains services to transform `RubyPdfPlayer.LLM.Client` responses to audio. Its architecture and rules are in `src/RubyPdfPlayer.Audio/CLAUDE.md`
 - `RubyPdfPlayer.Core.Tests`: contains unit tests for `RubyPdfPlayer.Core`
 - `RubyPdfPlayer.UI.Tests`: contains unit tests for `RubyPdfPlayer.UI`
 - `RubyPdfPlayer.Audio.Tests`: contains unit tests for `RubyPdfPlayer.Audio`

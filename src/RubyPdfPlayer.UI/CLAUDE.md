@@ -5,6 +5,8 @@ The WPF application: the user opens a PDF, gets its text from the LLM and, later
 ## Boundaries
 - Shows data, asks the user questions and calls the other projects. No PDF, LLM or audio logic here
 - For recognition, call only `PdfRecognitionService`. Never use the provider classes or SDKs
+- For audio, call only `AudioService`. Never use the speech client. How sentences, voices and the cache work is in `src/RubyPdfPlayer.Audio/CLAUDE.md`
+- Playing audio and encoding MP3 need Windows and are implemented here, behind interfaces
 - Don't repeat checks of the service (page limit, password, forms, characters): show its message instead
 
 ## Architecture
@@ -13,6 +15,10 @@ flowchart TD
     App["App.xaml.cs: settings, logging, DI container"] --> Window["MainWindow (view)"]
     Window -->|"data binding"| ViewModel["MainViewModel"]
     ViewModel --> Dialogs["IDialogService: open file, yes/no question"]
+    Window -->|"data binding"| AudioViewModel["AudioViewModel"]
+    ViewModel -->|"shows an exercise"| AudioViewModel
+    AudioViewModel --> AudioService["AudioService (RubyPdfPlayer.Audio)"]
+    AudioViewModel --> Player["IAudioPlayer: play, stop"]
     ViewModel --> Service["PdfRecognitionService"]
     ViewModel --> Store["IExerciseStore: load the saved exercise"]
     ViewModel --> Settings["AppSettings: model list, default model"]
@@ -26,14 +32,33 @@ flowchart TD
 - Never block the UI thread: call the service in the background with `await`, and pass a `CancellationToken`
 
 ## Main window
-Controls are in a column on the left, from top to bottom in the order the user needs them. The result is on the right.
+The window has three columns, in the order the user needs them: choose and get the text (left), the text (middle), audio (right).
+
+Left column, from top to bottom:
 
 1. **Choose file**: opens a file dialog for `*.pdf` and shows the file name
 2. **Language**: German, English or Russian. Nothing is preselected: the user must choose
 3. **Model**: the models from the settings. The default model is preselected; models where `IsAvailable` is false are shown but can't be selected
 4. **Get text**: enabled when a file, a language and an available model are chosen. While it runs, it becomes **Cancel** and the other controls are disabled
 
-The text on the right always belongs to the file and language on the left: changing one of them clears it. The line at the bottom shows progress, success and errors.
+The text in the middle always belongs to the file and language on the left: changing one of them clears the text and hides the Audio column. The line at the bottom shows progress, success and errors.
+
+## Audio column (planned)
+Appears when a text is shown, because only then the speakers are known. From top to bottom:
+
+1. **One row per speaker**, in the order of the exercise: the name, a list of voices grouped into female and male, and a button that plays a sample. Every speaker already has a suggested voice
+   - Choosing a voice that another speaker has swaps the two: update both rows
+   - The narrator's row is shown only when **Include narrator** is checked
+2. **Include narrator**: checkbox, off by default
+3. **Audio speed**: slider from 0.5× to 1.5×, in steps of 0.1
+4. **Time between sentences**: slider from 0 to 20 seconds, in steps of 1
+5. **Listen**: plays the audio in the application. While it is generated or played, the button becomes **Stop**
+6. **Save audio**: writes the final MP3 file. Ask before replacing an existing one
+
+- Playing a sample stops any other audio, and the other way round
+- Say "sentence" in the window, not "phrase"
+- Choices are saved as soon as the user changes them
+- Show progress while sentences are generated, and errors in the line at the bottom
 
 ## Results of `ProcessAsync`
 | Status | What the UI does |
