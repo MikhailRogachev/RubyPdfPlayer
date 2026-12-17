@@ -4,7 +4,7 @@ namespace RubyPdfPlayer.Core.Exercises;
 
 /// <summary>
 /// The exercise JSON file: written by LLM.Client, read by Audio.
-/// One file per PDF in <see cref="Settings.AppFolders.ExercisesFolder"/>.
+/// One file per PDF and language in <see cref="Settings.AppFolders.ExercisesFolder"/>.
 /// </summary>
 public sealed class ExerciseDocument
 {

@@ -5,6 +5,8 @@ using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
 using RubyPdfPlayer.LLM.Client;
+using RubyPdfPlayer.UI.Services;
+using RubyPdfPlayer.UI.ViewModels;
 using Serilog;
 
 namespace RubyPdfPlayer.UI;
@@ -68,6 +70,8 @@ public partial class App : Application
         services.AddSingleton(settings);
         services.AddSingleton<IExerciseStore>(_ => new JsonExerciseStore());
         services.AddLlmClient();
+        services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });

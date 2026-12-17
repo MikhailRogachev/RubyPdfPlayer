@@ -7,12 +7,17 @@ using UglyToad.PdfPig.Tokens;
 namespace RubyPdfPlayer.LLM.Client.Pdf;
 
 /// <summary>
-/// Inspects a PDF file with PdfPig, without calling the LLM, and returns its page count.
+/// Inspects a PDF file with PdfPig, without calling the LLM, and counts its pages and characters.
 /// Rejects password-protected PDFs and PDFs with form elements.
 /// </summary>
 public sealed class PdfInspector : IPdfInspector
 {
-    public int GetPageCount(string pdfPath)
+    public int GetPageCount(string pdfPath) => Read(pdfPath, document => document.NumberOfPages);
+
+    public int GetCharacterCount(string pdfPath) =>
+        Read(pdfPath, document => document.GetPages().Sum(page => InputLimitsValidator.CountCharacters(page.Text)));
+
+    private static int Read(string pdfPath, Func<PdfDocument, int> read)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pdfPath);
 
@@ -36,7 +41,7 @@ public sealed class PdfInspector : IPdfInspector
                 throw new UnsupportedPdfException(UnsupportedPdfReason.HasFormElements, pdfPath);
             }
 
-            return document.NumberOfPages;
+            return read(document);
         }
         catch (PdfDocumentEncryptedException ex)
         {

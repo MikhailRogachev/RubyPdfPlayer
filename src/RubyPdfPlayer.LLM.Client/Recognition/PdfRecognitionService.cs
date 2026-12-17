@@ -11,7 +11,7 @@ namespace RubyPdfPlayer.LLM.Client.Recognition;
 
 /// <summary>
 /// Turns a PDF into an exercise JSON file for Audio:
-/// check pages → send PDF and prompt to the model → check the answer and the characters → save.
+/// check pages and characters → send PDF and prompt to the model → check the answer → save.
 /// Never throws for expected problems: every outcome comes back as a <see cref="RecognitionResult"/>
 /// whose message the UI shows to the user. Every failure is logged. No file is written unless the result is Success.
 /// </summary>
@@ -30,13 +30,15 @@ public sealed class PdfRecognitionService(
     private readonly ILogger _logger = logger ?? NullLogger<PdfRecognitionService>.Instance;
 
     /// <param name="pdfPath">The PDF to process.</param>
+    /// <param name="language">The exercise gets only the text in this language; other languages in the PDF are left out.</param>
     /// <param name="model">The model the user chose in the UI, or <c>null</c> for the default model from the settings.</param>
     /// <param name="overwrite">
     /// <c>false</c>: return <see cref="RecognitionStatus.AlreadyExists"/> when the exercise file exists, so the UI can ask.
     /// <c>true</c>: the user agreed to replace it.
     /// </param>
     public async Task<RecognitionResult> ProcessAsync(
-        string pdfPath, LlmModel? model = null, bool overwrite = false, CancellationToken cancellationToken = default)
+        string pdfPath, ExerciseLanguage language, LlmModel? model = null, bool overwrite = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pdfPath);
         var pdfName = Path.GetFileName(pdfPath);
@@ -50,11 +52,11 @@ public sealed class PdfRecognitionService(
                 : $"{model.DisplayName} can't be used: add its model ID and the {model.Provider} API key to settings.json.");
         }
 
-        // 2. PDF kind and page limit, before anything is sent
-        LimitCheckResult pages;
+        // 2. PDF kind and limits, before anything is sent
+        LimitCheckResult limits;
         try
         {
-            pages = InputLimitsValidator.CheckPdf(pdfPath, pdfInspector);
+            limits = InputLimitsValidator.CheckPdf(pdfPath, pdfInspector);
         }
         catch (FileNotFoundException ex)
         {
@@ -77,25 +79,31 @@ public sealed class PdfRecognitionService(
                     $"{pdfName} contains form elements, such as fields to fill in. Use a PDF without a form.");
         }
 
-        if (!pages.IsValid)
+        if (limits.Violation == LimitViolation.TooManyPages)
         {
             return Fail(RecognitionStatus.TooManyPages,
-                $"{pdfName} has {pages.Actual} pages. The limit is {pages.Limit} pages.");
+                $"{pdfName} has {limits.Actual} pages. The limit is {limits.Limit} pages.");
+        }
+
+        if (limits.Violation == LimitViolation.TooManyCharacters)
+        {
+            return Fail(RecognitionStatus.TooManyCharacters,
+                $"{pdfName} has {limits.Actual} characters. The limit is {limits.Limit} for the whole document.");
         }
 
         // 3. Existing file: let the UI ask the user
-        var jsonPath = exerciseStore.GetPath(pdfPath);
-        if (!overwrite && exerciseStore.Exists(pdfPath))
+        var jsonPath = exerciseStore.GetPath(pdfPath, language);
+        if (!overwrite && exerciseStore.Exists(pdfPath, language))
         {
             return new RecognitionResult(RecognitionStatus.AlreadyExists,
-                $"An exercise for {pdfName} already exists. Replace it?", jsonPath);
+                $"The {language.ToDisplayName()} text of {pdfName} already exists. Replace it?", jsonPath);
         }
 
         // 4. Prompt
         RenderedPrompt prompt;
         try
         {
-            prompt = promptStore.Load().Render();
+            prompt = promptStore.Load().Render(language);
         }
         catch (PromptException ex)
         {
@@ -154,10 +162,15 @@ public sealed class PdfRecognitionService(
             return Fail(RecognitionStatus.InvalidResponse, ex.Message, ex);
         }
 
-        if (!LlmExerciseResponse.TryGetLanguage(answer.Language, out var language))
+        if (!LlmExerciseResponse.TryGetLanguage(answer.Language, out var answerLanguage))
         {
-            return Fail(RecognitionStatus.UnsupportedLanguage,
-                $"{pdfName} is not in German, English or Russian, so it can't be used.");
+            return Fail(RecognitionStatus.LanguageNotFound, $"{pdfName} has no {language.ToDisplayName()} text.");
+        }
+
+        if (answerLanguage != language)
+        {
+            return Fail(RecognitionStatus.InvalidResponse,
+                $"The model returned {answerLanguage.ToDisplayName()} text instead of {language.ToDisplayName()}. Try again.");
         }
 
         var exercise = new ExerciseDocument

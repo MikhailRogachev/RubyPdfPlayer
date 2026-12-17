@@ -67,12 +67,12 @@ public class PdfRecognitionServiceTests
         _settings, _pdfInspector, _promptStore, new LlmProviderFactory(_anthropic, _google), _exerciseStore,
         new FixedTimeProvider(Now));
 
-    private string ExpectedJsonPath => Path.Combine(_tempDir, "exercises", "Lektion5.json");
+    private string ExpectedJsonPath => Path.Combine(_tempDir, "exercises", "Lektion5.de.json");
 
     [Test]
     public async Task Success_SavesExerciseWithAllFields()
     {
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
         var exercise = _exerciseStore.Load(result.JsonPath!);
@@ -92,7 +92,7 @@ public class PdfRecognitionServiceTests
     [Test]
     public async Task Success_SendsPdfPromptModelAndKeyToProvider()
     {
-        await CreateService().ProcessAsync(_pdfPath);
+        await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         var request = _anthropic.LastRequest!;
         Assert.Multiple(() =>
@@ -103,7 +103,7 @@ public class PdfRecognitionServiceTests
             Assert.That(request.ApiKey, Is.EqualTo("anthropic-key"));
             Assert.That(request.PdfBytes, Is.EqualTo(File.ReadAllBytes(_pdfPath)));
             Assert.That(request.SystemPrompt, Is.EqualTo($"Max {InputLimits.MaxPages} pages."));
-            Assert.That(request.UserPrompt, Is.EqualTo("Recognize."));
+            Assert.That(request.UserPrompt, Is.EqualTo("Recognize German."));
             Assert.That(request.ToString(), Does.Not.Contain("anthropic-key"));
         });
     }
@@ -113,7 +113,7 @@ public class PdfRecognitionServiceTests
     {
         _settings.Models[0] = _settings.Models[0] with { MaxOutputTokens = 12_345 };
 
-        await CreateService().ProcessAsync(_pdfPath);
+        await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         Assert.That(_anthropic.LastRequest!.MaxOutputTokens, Is.EqualTo(12_345));
     }
@@ -125,7 +125,7 @@ public class PdfRecognitionServiceTests
         _settings.Credentials[LlmProvider.Google].ApiKey = "google-key";
         _settings.DefaultModel = "gemini-test-id";
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         Assert.Multiple(() =>
         {
@@ -142,7 +142,7 @@ public class PdfRecognitionServiceTests
         _settings.Models[1] = chosen;
         _settings.Credentials[LlmProvider.Google].ApiKey = "google-key";
 
-        var result = await CreateService().ProcessAsync(_pdfPath, chosen);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De, chosen);
 
         Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
         Assert.Multiple(() =>
@@ -159,7 +159,7 @@ public class PdfRecognitionServiceTests
     {
         var chosen = _settings.Models[1] with { Id = "gemini-test-id" };
 
-        var result = await CreateService().ProcessAsync(_pdfPath, chosen);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De, chosen);
 
         AssertFailed(result, RecognitionStatus.ModelUnavailable, "Gemini 4 Hydrogen", "Google API key");
         Assert.That(_anthropic.Calls, Is.Zero, "the default model is not used instead");
@@ -170,7 +170,7 @@ public class PdfRecognitionServiceTests
     {
         _pdfInspector.Pages = 4;
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.TooManyPages, "4 pages", "limit is 3");
         Assert.That(_anthropic.Calls, Is.Zero);
@@ -181,7 +181,7 @@ public class PdfRecognitionServiceTests
     {
         _pdfInspector.Pages = 3;
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
     }
@@ -191,7 +191,7 @@ public class PdfRecognitionServiceTests
     {
         _pdfInspector.Error = new FileNotFoundException();
 
-        var result = await CreateService().ProcessAsync(Path.Combine(_tempDir, "missing.pdf"));
+        var result = await CreateService().ProcessAsync(Path.Combine(_tempDir, "missing.pdf"), ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.InvalidPdf, "missing.pdf", "not found");
     }
@@ -201,7 +201,7 @@ public class PdfRecognitionServiceTests
     {
         _pdfInspector.Error = new InvalidDataException();
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.InvalidPdf, "not a readable PDF");
     }
@@ -213,7 +213,7 @@ public class PdfRecognitionServiceTests
     {
         _pdfInspector.Error = new UnsupportedPdfException(reason, _pdfPath);
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, expected, "Lektion5.pdf", messagePart);
         Assert.That(_anthropic.Calls, Is.Zero);
@@ -224,7 +224,7 @@ public class PdfRecognitionServiceTests
     {
         _settings.Credentials[LlmProvider.Anthropic].ApiKey = string.Empty;
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.ModelUnavailable, "Claude Opus 5.5", "Anthropic API key");
         Assert.That(_anthropic.Calls, Is.Zero);
@@ -235,7 +235,7 @@ public class PdfRecognitionServiceTests
     {
         _settings.DefaultModel = "unknown-model";
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.ModelUnavailable, "unknown-model");
     }
@@ -247,7 +247,7 @@ public class PdfRecognitionServiceTests
         _settings.DefaultModel = string.Empty;
         _settings.Models[1] = _settings.Models[1] with { Id = string.Empty };
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.ModelUnavailable, "Gemini 4 Hydrogen", "model ID");
     }
@@ -255,10 +255,10 @@ public class PdfRecognitionServiceTests
     [Test]
     public async Task ExistingExercise_ReturnsAlreadyExistsWithoutCallingModel()
     {
-        await CreateService().ProcessAsync(_pdfPath);
+        await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
         var before = File.ReadAllText(ExpectedJsonPath);
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         Assert.Multiple(() =>
         {
@@ -273,10 +273,10 @@ public class PdfRecognitionServiceTests
     [Test]
     public async Task ExistingExercise_WithOverwrite_ReplacesIt()
     {
-        await CreateService().ProcessAsync(_pdfPath);
+        await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
         _anthropic.Response = LlmResponse.FromJson(AnswerJson.Replace("Im Café.", "Im Restaurant."));
 
-        var result = await CreateService().ProcessAsync(_pdfPath, overwrite: true);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De, overwrite: true);
 
         Assert.Multiple(() =>
         {
@@ -290,7 +290,7 @@ public class PdfRecognitionServiceTests
     {
         _promptStore.Error = new PromptException("The prompt file is not valid.", @"C:\x\prompt.json");
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.PromptError, "not valid", @"C:\x\prompt.json");
         Assert.That(_anthropic.Calls, Is.Zero);
@@ -301,7 +301,7 @@ public class PdfRecognitionServiceTests
     {
         _anthropic.Error = new LlmApiException("The Anthropic API call failed: 401");
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.ApiError, "401");
     }
@@ -311,7 +311,7 @@ public class PdfRecognitionServiceTests
     {
         _anthropic.Response = LlmResponse.Refused("The model declined.");
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.Refused, "declined");
     }
@@ -322,7 +322,7 @@ public class PdfRecognitionServiceTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        var result = await CreateService().ProcessAsync(_pdfPath, cancellationToken: cancellation.Token);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De, cancellationToken: cancellation.Token);
 
         AssertFailed(result, RecognitionStatus.Cancelled);
     }
@@ -332,7 +332,7 @@ public class PdfRecognitionServiceTests
     {
         _anthropic.Error = new TaskCanceledException("timeout", new TimeoutException());
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.TimedOut, "Claude Opus 5.5", "too long", "Lektion5.pdf");
     }
@@ -345,7 +345,7 @@ public class PdfRecognitionServiceTests
             _settings, _pdfInspector, _promptStore, new LlmProviderFactory(_anthropic, _google), _exerciseStore,
             new ImmediateTimerProvider());
 
-        var result = await service.ProcessAsync(_pdfPath).WaitAsync(TimeSpan.FromSeconds(10));
+        var result = await service.ProcessAsync(_pdfPath, ExerciseLanguage.De).WaitAsync(TimeSpan.FromSeconds(10));
 
         AssertFailed(result, RecognitionStatus.TimedOut, "too long");
     }
@@ -356,7 +356,7 @@ public class PdfRecognitionServiceTests
         _anthropic.NeverAnswers = true;
         using var cancellation = new CancellationTokenSource();
 
-        var running = CreateService().ProcessAsync(_pdfPath, cancellationToken: cancellation.Token);
+        var running = CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De, cancellationToken: cancellation.Token);
         cancellation.Cancel();
         var result = await running.WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -368,7 +368,7 @@ public class PdfRecognitionServiceTests
     {
         _pdfInspector.Error = noAccess ? new UnauthorizedAccessException() : new IOException("locked");
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.InvalidPdf, "Lektion5.pdf", "can't be read");
         Assert.That(_anthropic.Calls, Is.Zero);
@@ -381,7 +381,7 @@ public class PdfRecognitionServiceTests
         var folder = Path.Combine(_tempDir, "folder.pdf");
         Directory.CreateDirectory(folder);
 
-        var result = await CreateService().ProcessAsync(folder);
+        var result = await CreateService().ProcessAsync(folder, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.InvalidPdf, "folder.pdf", "can't be read");
         Assert.That(_anthropic.Calls, Is.Zero);
@@ -397,7 +397,7 @@ public class PdfRecognitionServiceTests
             _settings, _pdfInspector, _promptStore, new LlmProviderFactory(_anthropic, _google), _exerciseStore,
             new FixedTimeProvider(Now), logger);
 
-        var result = await service.ProcessAsync(_pdfPath);
+        var result = await service.ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         Assert.That(logger.Entries, Has.Count.EqualTo(1));
         var (level, exception, message) = logger.Entries[0];
@@ -416,19 +416,51 @@ public class PdfRecognitionServiceTests
     {
         _anthropic.Response = LlmResponse.FromJson(json);
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.InvalidResponse);
     }
 
     [Test]
-    public async Task OtherLanguage_IsUnsupportedLanguage()
+    public async Task ChosenLanguageNotInPdf_IsLanguageNotFound()
     {
         _anthropic.Response = LlmResponse.FromJson("""{ "language": "other", "speakers": [], "segments": [] }""");
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
-        AssertFailed(result, RecognitionStatus.UnsupportedLanguage, "German, English or Russian");
+        AssertFailed(result, RecognitionStatus.LanguageNotFound, "Lektion5.pdf has no German text");
+    }
+
+    [Test]
+    public async Task AnswerInAnotherLanguage_IsInvalidResponse()
+    {
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.Ru);
+
+        AssertFailed(result, RecognitionStatus.InvalidResponse, "German text instead of Russian");
+    }
+
+    [Test]
+    public async Task ExerciseInAnotherLanguage_IsNotReplaced()
+    {
+        await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
+        _anthropic.Response = LlmResponse.FromJson(AnswerJson.Replace("\"de\"", "\"ru\""));
+
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.Ru);
+
+        Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
+        Assert.That(File.Exists(ExpectedJsonPath), Is.True);
+        Assert.That(result.JsonPath, Does.EndWith("Lektion5.ru.json"));
+    }
+
+    [Test]
+    public async Task DocumentOverCharacterLimit_DoesNotCallModel()
+    {
+        _pdfInspector.Characters = InputLimits.MaxCharacters + 1;
+
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
+
+        AssertFailed(result, RecognitionStatus.TooManyCharacters, "10001 characters", "10000 for the whole document");
+        Assert.That(_anthropic.Calls, Is.Zero);
     }
 
     [Test]
@@ -438,7 +470,7 @@ public class PdfRecognitionServiceTests
         _anthropic.Response = LlmResponse.FromJson(
             $$"""{ "language": "en", "speakers": [ { "id": "N", "name": "Narrator", "gender": "unknown" } ], "segments": [ { "speaker": "N", "text": "{{longText}}" } ] }""");
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.En);
 
         AssertFailed(result, RecognitionStatus.TooManyCharacters, "10001 characters", "limit is 10000");
     }
@@ -450,7 +482,7 @@ public class PdfRecognitionServiceTests
         _anthropic.Response = LlmResponse.FromJson(
             $$"""{ "language": "en", "speakers": [ { "id": "N", "name": "Narrator", "gender": "unknown" } ], "segments": [ { "speaker": "N", "text": "{{text}}" } ] }""");
 
-        var result = await CreateService().ProcessAsync(_pdfPath);
+        var result = await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.En);
 
         Assert.That(result.Status, Is.EqualTo(RecognitionStatus.Success), result.Message);
     }
@@ -465,7 +497,7 @@ public class PdfRecognitionServiceTests
             _settings, _pdfInspector, _promptStore, new LlmProviderFactory(_anthropic, _google), blocked,
             new FixedTimeProvider(Now));
 
-        var result = await service.ProcessAsync(_pdfPath);
+        var result = await service.ProcessAsync(_pdfPath, ExerciseLanguage.De);
 
         AssertFailed(result, RecognitionStatus.SaveFailed, "can't be saved");
     }
@@ -474,7 +506,7 @@ public class PdfRecognitionServiceTests
     [TestCase(" ")]
     public void EmptyPath_Throws(string path)
     {
-        Assert.ThrowsAsync<ArgumentException>(() => CreateService().ProcessAsync(path));
+        Assert.ThrowsAsync<ArgumentException>(() => CreateService().ProcessAsync(path, ExerciseLanguage.De));
     }
 
     private void AssertFailed(RecognitionResult result, RecognitionStatus expected, params string[] messageParts)
@@ -501,7 +533,11 @@ public class PdfRecognitionServiceTests
     {
         public int Pages { get; set; } = pages;
 
+        public int Characters { get; set; }
+
         public Exception? Error { get; set; }
+
+        public int GetCharacterCount(string pdfPath) => Characters;
 
         public int GetPageCount(string pdfPath) => Error is null ? Pages : throw Error;
     }
@@ -512,7 +548,7 @@ public class PdfRecognitionServiceTests
 
         public PromptTemplate Load() => Error is not null
             ? throw Error
-            : new PromptTemplate { System = ["Max {MaxPages} pages."], User = ["Recognize."] };
+            : new PromptTemplate { System = ["Max {MaxPages} pages."], User = ["Recognize {Language}."] };
     }
 
     private sealed class FakeProvider(LlmProvider provider) : ILlmProvider

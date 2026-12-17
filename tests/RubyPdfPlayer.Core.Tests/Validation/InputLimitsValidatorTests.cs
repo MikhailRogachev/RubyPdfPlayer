@@ -67,6 +67,25 @@ public class InputLimitsValidatorTests
         });
     }
 
+    [TestCase(10_000, LimitViolation.None)]
+    [TestCase(10_001, LimitViolation.TooManyCharacters)]
+    public void CheckPdf_ChecksCharactersOfWholeDocument(int characters, LimitViolation expected)
+    {
+        var result = InputLimitsValidator.CheckPdf("exercise.pdf", new FakePdfInspector(3, characters));
+
+        Assert.That(result.Violation, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void CheckPdf_TooManyPages_DoesNotReadTheText()
+    {
+        var inspector = new FakePdfInspector(4, 20_000);
+
+        InputLimitsValidator.CheckPdf("exercise.pdf", inspector);
+
+        Assert.That(inspector.CharactersCounted, Is.False);
+    }
+
     [Test]
     public void CheckPdf_NullInspector_Throws()
     {
@@ -123,8 +142,16 @@ public class InputLimitsValidatorTests
         Assert.Throws<ArgumentNullException>(() => InputLimitsValidator.CheckText(null!));
     }
 
-    private sealed class FakePdfInspector(int pages) : IPdfInspector
+    private sealed class FakePdfInspector(int pages, int characters = 0) : IPdfInspector
     {
+        public bool CharactersCounted { get; private set; }
+
+        public int GetCharacterCount(string pdfPath)
+        {
+            CharactersCounted = true;
+            return characters;
+        }
+
         public string? RequestedPath { get; private set; }
 
         public int GetPageCount(string pdfPath)

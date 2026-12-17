@@ -1,3 +1,4 @@
+using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.LLM.Client.Prompts;
 using RubyPdfPlayer.LLM.Client.Providers;
 using RubyPdfPlayer.LLM.Client.Recognition;
@@ -36,13 +37,31 @@ public class LiveProviderTests
         await AssertRecognizesDialogue(new GeminiLlmProvider(), modelId, key);
     }
 
+    [Test]
+    public async Task Anthropic_BilingualPdf_ReturnsOnlyGerman()
+    {
+        var key = RequireVariable("RUBYPDF_ANTHROPIC_API_KEY");
+        var pdf = CreatePdf(
+            "Anna: Guten Tag, ich moechte einen Kaffee, bitte.",
+            "Anna: Good morning, I would like a coffee, please.",
+            "Herr Weber: Gern. Mit Milch und Zucker?",
+            "Mr Weber: Certainly. With milk and sugar?");
+        var prompt = JsonPromptStoreDefault().Render(ExerciseLanguage.De);
+
+        var response = await new AnthropicLlmProvider().RecognizeAsync(
+            new LlmRequest("claude-opus-5-5", key, pdf, prompt.System, prompt.User));
+
+        var text = string.Join(' ', LlmExerciseResponse.Parse(response.Json).Segments.Select(s => s.Text));
+        Assert.That(text, Does.Contain("Guten Tag").And.Contain("Zucker").And.Not.Contain("coffee").And.Not.Contain("sugar"));
+    }
+
     private static async Task AssertRecognizesDialogue(ILlmProvider provider, string modelId, string apiKey)
     {
         var prompt = new PromptTemplate
         {
             System = [.. JsonPromptStoreDefault().System],
             User = [.. JsonPromptStoreDefault().User],
-        }.Render();
+        }.Render(ExerciseLanguage.De);
 
         var response = await provider.RecognizeAsync(
             new LlmRequest(modelId, apiKey, CreateDialoguePdf(), prompt.System, prompt.User));
@@ -70,18 +89,17 @@ public class LiveProviderTests
         }
     }
 
-    private static byte[] CreateDialoguePdf()
+    private static byte[] CreateDialoguePdf() => CreatePdf(
+        "Im Cafe",
+        "Anna: Guten Tag, ich moechte einen Kaffee, bitte.",
+        "Herr Weber: Gern. Mit Milch und Zucker?",
+        "Anna: Nur mit Milch, danke.");
+
+    private static byte[] CreatePdf(params string[] lines)
     {
         var builder = new PdfDocumentBuilder();
         var font = builder.AddStandard14Font(Standard14Font.Helvetica);
         var page = builder.AddPage(PageSize.A4);
-        string[] lines =
-        [
-            "Im Cafe",
-            "Anna: Guten Tag, ich moechte einen Kaffee, bitte.",
-            "Herr Weber: Gern. Mit Milch und Zucker?",
-            "Anna: Nur mit Milch, danke.",
-        ];
         for (var i = 0; i < lines.Length; i++)
         {
             page.AddText(lines[i], 12, new PdfPoint(50, 750 - (i * 20)), font);

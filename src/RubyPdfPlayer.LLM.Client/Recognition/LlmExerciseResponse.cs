@@ -6,7 +6,7 @@ namespace RubyPdfPlayer.LLM.Client.Recognition;
 /// <summary>The part of the exercise the model returns, following <see cref="ExerciseResponseSchema"/>.</summary>
 public sealed class LlmExerciseResponse
 {
-    /// <summary>The value the model uses for a PDF in a language other than DE, EN or RU.</summary>
+    /// <summary>The value the model uses for a PDF without text in the language the user chose.</summary>
     public const string OtherLanguage = "other";
 
     public string Language { get; set; } = string.Empty;

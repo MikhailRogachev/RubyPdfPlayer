@@ -2,6 +2,8 @@ using System.Text;
 using RubyPdfPlayer.Core.Validation;
 using RubyPdfPlayer.LLM.Client.Pdf;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
 
 namespace RubyPdfPlayer.LLM.Client.Tests.Pdf;
@@ -65,6 +67,25 @@ public class PdfInspectorTests
         File.WriteAllText(path, "This is plain text, not a PDF.");
 
         Assert.Throws<InvalidDataException>(() => new PdfInspector().GetPageCount(path));
+    }
+
+    [Test]
+    public void GetCharacterCount_CountsAllPages()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        builder.AddPage(PageSize.A4).AddText("Guten Tag", 12, new PdfPoint(50, 700), font);
+        builder.AddPage(PageSize.A4).AddText("Hello", 12, new PdfPoint(50, 700), font);
+        var path = Path.Combine(_tempDir, "text.pdf");
+        File.WriteAllBytes(path, builder.Build());
+
+        Assert.That(new PdfInspector().GetCharacterCount(path), Is.EqualTo("Guten Tag".Length + "Hello".Length));
+    }
+
+    [Test]
+    public void GetCharacterCount_PdfWithoutText_IsZero()
+    {
+        Assert.That(new PdfInspector().GetCharacterCount(CreatePdf(1)), Is.Zero);
     }
 
     [Test]

@@ -17,7 +17,7 @@ public sealed class JsonExerciseStore(string folder) : IExerciseStore
     {
     }
 
-    public string GetPath(string pdfPath)
+    public string GetPath(string pdfPath, ExerciseLanguage language)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pdfPath);
 
@@ -27,16 +27,16 @@ public sealed class JsonExerciseStore(string folder) : IExerciseStore
             throw new ArgumentException("The PDF path has no file name.", nameof(pdfPath));
         }
 
-        return Path.Combine(Folder, name + ".json");
+        return Path.Combine(Folder, $"{name}.{language.ToCode()}.json");
     }
 
-    public bool Exists(string pdfPath) => File.Exists(GetPath(pdfPath));
+    public bool Exists(string pdfPath, ExerciseLanguage language) => File.Exists(GetPath(pdfPath, language));
 
     public string Save(ExerciseDocument exercise)
     {
         ArgumentNullException.ThrowIfNull(exercise);
 
-        var path = GetPath(exercise.SourcePdf);
+        var path = GetPath(exercise.SourcePdf, exercise.Language);
         Directory.CreateDirectory(Folder);
 
         // Write to a temporary file first, so Audio never reads a half-written exercise.

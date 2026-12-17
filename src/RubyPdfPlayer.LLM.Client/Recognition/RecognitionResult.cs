@@ -6,7 +6,7 @@ public enum RecognitionStatus
     /// <summary>The exercise file was written.</summary>
     Success,
 
-    /// <summary>A file for this PDF already exists. The UI asks the user, then calls again with overwrite.</summary>
+    /// <summary>A file for this PDF and language already exists. The UI asks the user, then calls again with overwrite.</summary>
     AlreadyExists,
 
     /// <summary>The PDF file is missing, can't be read, or is not a readable PDF.</summary>
@@ -39,10 +39,10 @@ public enum RecognitionStatus
     /// <summary>The model's answer doesn't match the exercise format.</summary>
     InvalidResponse,
 
-    /// <summary>The PDF is not in German, English or Russian.</summary>
-    UnsupportedLanguage,
+    /// <summary>The PDF has no text in the language the user chose.</summary>
+    LanguageNotFound,
 
-    /// <summary>The recognized text has more characters than allowed.</summary>
+    /// <summary>The document has more characters than allowed.</summary>
     TooManyCharacters,
 
     /// <summary>The exercise file can't be written.</summary>

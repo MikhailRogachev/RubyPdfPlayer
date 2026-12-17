@@ -2,14 +2,14 @@ using RubyPdfPlayer.Core.Exercises;
 
 namespace RubyPdfPlayer.Core.Interfaces;
 
-/// <summary>Saves and loads exercise JSON files, one per PDF.</summary>
+/// <summary>Saves and loads exercise JSON files, one per PDF and language.</summary>
 public interface IExerciseStore
 {
-    /// <summary>The JSON file path for a PDF: <c>Lektion5.pdf</c> → <c>&lt;folder&gt;\Lektion5.json</c>.</summary>
-    string GetPath(string pdfPath);
+    /// <summary>The JSON file path for a PDF and language: <c>Lektion5.pdf</c>, German → <c>&lt;folder&gt;\Lektion5.de.json</c>.</summary>
+    string GetPath(string pdfPath, ExerciseLanguage language);
 
-    /// <summary>Whether a JSON file already exists for this PDF.</summary>
-    bool Exists(string pdfPath);
+    /// <summary>Whether a JSON file already exists for this PDF and language.</summary>
+    bool Exists(string pdfPath, ExerciseLanguage language);
 
     /// <summary>Saves the exercise, replacing any existing file, and returns its path.</summary>
     string Save(ExerciseDocument exercise);

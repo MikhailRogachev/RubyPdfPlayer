@@ -10,7 +10,7 @@ Turns a PDF into an exercise JSON file for `RubyPdfPlayer.Audio`. Project-wide r
 ## Architecture
 ```mermaid
 flowchart TD
-    UI["RubyPdfPlayer.UI (registers services, no calls yet)"] -.->|"PDF path, chosen model"| Service
+    UI["RubyPdfPlayer.UI: MainViewModel"] -->|"PDF path, language, model"| Service
     subgraph Client["RubyPdfPlayer.LLM.Client"]
         Service["PdfRecognitionService"]
         Inspector["PdfInspector"]
@@ -37,7 +37,7 @@ flowchart TD
 | `Recognition` | `PdfRecognitionService` (the flow), `RecognitionResult`, the JSON schema sent to the model, and the parser for its answer |
 | `Providers` | `ILlmProvider`, one class per provider, and the factory that picks one |
 | `Prompts` | Loading `prompt.json` and the default prompt |
-| `Pdf` | `PdfInspector`: page count, password and form check, with PdfPig |
+| `Pdf` | `PdfInspector`: page and character count, password and form check, with PdfPig |
 
 ## Dependency injection
 - `AddLlmClient()` in `LlmClientServiceCollectionExtensions` registers this project's services as singletons. Register a new service there, and keep the classes stateless
@@ -51,11 +51,11 @@ flowchart TD
 | Step | Status when it fails |
 |---|---|
 | 1. Take the chosen model, or the default one; check its ID and API key | `ModelUnavailable` |
-| 2. Inspect the PDF: readable, no password, no form elements, page limit | `InvalidPdf`, `PasswordProtected`, `HasFormElements`, `TooManyPages` |
-| 3. Check whether the exercise file exists | `AlreadyExists` (the UI asks, then calls again with `overwrite: true`) |
-| 4. Load the prompt and fill in the limits | `PromptError` |
+| 2. Inspect the PDF: readable, no password, no form elements, page limit, character limit of the whole document | `InvalidPdf`, `PasswordProtected`, `HasFormElements`, `TooManyPages`, `TooManyCharacters` |
+| 3. Check whether the exercise file for this PDF and language exists | `AlreadyExists` (the UI asks, then calls again with `overwrite: true`) |
+| 4. Load the prompt and fill in the limits and the language | `PromptError` |
 | 5. Send the PDF and the prompt to the model | `ApiError`, `TimedOut`, `Refused`, `Cancelled` |
-| 6. Check the answer: format, language, character limit | `InvalidResponse`, `UnsupportedLanguage`, `TooManyCharacters` |
+| 6. Check the answer: format, chosen language, character limit (for scanned PDFs) | `InvalidResponse`, `LanguageNotFound`, `TooManyCharacters` |
 | 7. Save the exercise file | `SaveFailed` |
 
 ## Rules
@@ -70,7 +70,7 @@ flowchart TD
 - Call the providers through their official C# SDKs
 - The model returns only language, speakers and segments, following `ExerciseResponseSchema`. The application adds `sourcePdf`, `model` and `createdAt`
 - The prompt is kept in `%USERPROFILE%\.rubypdfplayer\prompt.json`, so it can be edited without rebuilding. On first run it is created from `Prompts/DefaultPrompt.json`; an existing file is never overwritten, so a changed default prompt doesn't reach existing users
-- PDF languages: German (`de`), English (`en`), Russian (`ru`). Each PDF has exactly one language, stored once in the top-level `language` field
+- The caller passes the language the user chose. The prompt gets it through `{Language}` and `{LanguageCode}`; if an edited prompt has no `{Language}`, `PromptTemplate.Render` adds the rule. The model returns `other` when the PDF has no text in that language: the result is `LanguageNotFound`
 - Never log or print API keys or PDF contents
 
 ## Adding a provider
