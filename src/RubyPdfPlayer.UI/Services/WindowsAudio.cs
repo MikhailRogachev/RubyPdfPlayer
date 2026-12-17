@@ -13,6 +13,21 @@ namespace RubyPdfPlayer.UI.Services;
 /// <summary>Plays sound and creates MP3 files with the media functions of Windows.</summary>
 public sealed class WindowsAudio : IAudioPlayer, IMp3Writer
 {
+    private MediaPlayer? _player;
+    private bool _paused;
+
+    public void Pause()
+    {
+        _paused = true;
+        _player?.Pause();
+    }
+
+    public void Resume()
+    {
+        _paused = false;
+        _player?.Play();
+    }
+
     public async Task PlayAsync(byte[] samples, CancellationToken cancellationToken)
     {
         using var wav = await CreateWavStreamAsync(samples);
@@ -28,13 +43,19 @@ public sealed class WindowsAudio : IAudioPlayer, IMp3Writer
             new AudioOutputException($"Windows can't play the audio: {e.Error}.", e.ExtendedErrorCode));
 
         player.Source = source;
-        player.Play();
+        _player = player;
+        if (!_paused)
+        {
+            player.Play();
+        }
+
         try
         {
             await ended.Task.WaitAsync(cancellationToken);
         }
         finally
         {
+            _player = null;
             player.Pause();
             player.Source = null;
         }

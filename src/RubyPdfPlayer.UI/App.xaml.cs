@@ -75,6 +75,8 @@ public partial class App : Application
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IAudioPlayer, WindowsAudio>();
         services.AddSingleton<IMp3Writer, WindowsAudio>();
+        services.AddSingleton<IRecycleBin, RecycleBin>();
+        services.AddSingleton<IFileExplorer, FileExplorer>();
         services.AddSingleton(new AudioFolder(AppFolders.AudioFolder));
         services.AddSingleton<AudioViewModel>();
         services.AddSingleton<MainViewModel>();

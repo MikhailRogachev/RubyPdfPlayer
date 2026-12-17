@@ -1,7 +1,9 @@
 namespace RubyPdfPlayer.Core.Exercises;
 
 /// <summary>A saved exercise in the list of exercises, without its text.</summary>
-public sealed record ExerciseInfo(string JsonPath, string SourcePdf, ExerciseLanguage Language, DateTimeOffset CreatedAt);
+/// <param name="Title">The name the user gave it, or <c>null</c>.</param>
+public sealed record ExerciseInfo(
+    string JsonPath, string SourcePdf, ExerciseLanguage Language, DateTimeOffset CreatedAt, string? Title = null);
 
 /// <summary>The content of the exercises folder.</summary>
 /// <param name="Exercises">The saved exercises, newest first.</param>

@@ -38,12 +38,19 @@ public sealed class JsonExerciseStore(string folder) : IExerciseStore
 
         var path = GetPath(exercise.SourcePdf, exercise.Language);
         Directory.CreateDirectory(Folder);
+        Update(path, exercise);
+        return path;
+    }
+
+    public void Update(string jsonPath, ExerciseDocument exercise)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jsonPath);
+        ArgumentNullException.ThrowIfNull(exercise);
 
         // Write to a temporary file first, so Audio never reads a half-written exercise.
-        var tempPath = path + ".tmp";
+        var tempPath = jsonPath + ".tmp";
         File.WriteAllText(tempPath, JsonSerializer.Serialize(exercise, ExerciseJson.Options));
-        File.Move(tempPath, path, overwrite: true);
-        return path;
+        File.Move(tempPath, jsonPath, overwrite: true);
     }
 
     public ExerciseList List()
@@ -73,7 +80,7 @@ public sealed class JsonExerciseStore(string folder) : IExerciseStore
                     continue;
                 }
 
-                exercises.Add(new ExerciseInfo(path, exercise.SourcePdf, exercise.Language, exercise.CreatedAt));
+                exercises.Add(new ExerciseInfo(path, exercise.SourcePdf, exercise.Language, exercise.CreatedAt, exercise.Title));
             }
             catch (FileNotFoundException)
             {

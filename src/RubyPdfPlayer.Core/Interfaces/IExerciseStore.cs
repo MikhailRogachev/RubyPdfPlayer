@@ -14,6 +14,11 @@ public interface IExerciseStore
     /// <summary>Saves the exercise, replacing any existing file, and returns its path.</summary>
     string Save(ExerciseDocument exercise);
 
+    /// <summary>Saves a changed exercise to the file it was loaded from.</summary>
+    /// <exception cref="IOException">The file can't be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user has no access to the file.</exception>
+    void Update(string jsonPath, ExerciseDocument exercise);
+
     /// <summary>
     /// Lists all saved exercises. A damaged file doesn't stop it. Audio settings (<c>*.audio.json</c>) are not exercises.
     /// </summary>

@@ -20,4 +20,10 @@ public sealed class DialogService : IDialogService
 
     public bool Confirm(string title, string question) => MessageBox.Show(
         Application.Current.MainWindow!, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+
+    public string? AskText(string title, string label, string text)
+    {
+        var dialog = new TextInputWindow(title, label, text) { Owner = Application.Current.MainWindow };
+        return dialog.ShowDialog() == true ? dialog.Text : null;
+    }
 }

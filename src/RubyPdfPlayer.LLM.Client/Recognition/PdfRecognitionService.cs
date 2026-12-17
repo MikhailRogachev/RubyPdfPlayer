@@ -176,6 +176,7 @@ public sealed class PdfRecognitionService(
         var exercise = new ExerciseDocument
         {
             SourcePdf = pdfName,
+            Title = GetTitle(jsonPath),
             Model = model.Id,
             CreatedAt = timeProvider.GetUtcNow(),
             Language = language,
@@ -200,6 +201,20 @@ public sealed class PdfRecognitionService(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return Fail(RecognitionStatus.SaveFailed, $"The exercise file {jsonPath} can't be saved: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>The user's name for the exercise that is replaced, so it isn't lost.</summary>
+    private string? GetTitle(string jsonPath)
+    {
+        try
+        {
+            return exerciseStore.Load(jsonPath).Title;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            // There is no exercise yet, or it is damaged.
+            return null;
         }
     }
 

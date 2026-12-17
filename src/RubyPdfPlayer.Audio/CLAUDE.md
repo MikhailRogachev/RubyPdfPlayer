@@ -31,10 +31,11 @@ flowchart TD
 ## Settings of an audio
 - **Audio speed**: 0.5 to 1.5, where 1.0 is normal. Sent to the speech service as the speaking rate, never by stretching a finished recording
 - **Time between sentences**: 0 to 20 seconds, so the user can repeat the sentence. The application adds the silence itself: never ask the speech service for it
+- **Repeats**: every sentence is read 1 to 5 times, with the time between sentences after each. It applies to listening and to the final file
 - **Include narrator**: off by default. When off, the sentences of the narrator are left out of the audio, and the narrator needs no voice
 
 ## Saved choices
-- The voices, audio speed, time between sentences and "Include narrator" are saved per exercise, next to the exercise file: `<pdf name>.<language>.audio.json`. The exercise file stays unchanged
+- The voices, audio speed, time between sentences, repeats and "Include narrator" are saved per exercise, next to the exercise file: `<pdf name>.<language>.audio.json`. The exercise file stays unchanged
 - When there is no such file, or it can't be read, use the suggested voices and the default values. Log a damaged file; it must not stop the user
 - The file refers to speakers by `id`. If the exercise was replaced and the speakers differ, keep the choices that still fit and suggest voices for the others
 - Files ending with `.audio.json` are not exercises: never list or load them as one
@@ -45,6 +46,7 @@ flowchart TD
 - `VoiceAssigner` suggests a voice for every speaker, so the user can listen without choosing anything. The suggestion is always the same for the same exercise
 - The user can change the voice of each speaker. If another speaker already has the chosen voice, the two speakers swap voices. This rule is in this project, not in the UI
 - The user's choice wins over the gender in the exercise. It never changes the gender there
+- When the user corrects the gender in the editor, `ForgetUnfittingVoices` removes the saved voice of this speaker if it doesn't fit, so a new one is suggested. The other voices stay
 - Sample of a voice: the first sentence of this speaker, with the chosen voice and speed. It goes through the cache, so it is not generated again for the audio
 - More speakers than voices: report it, never use a voice twice
 
@@ -56,7 +58,10 @@ flowchart TD
 - At most 4 sentences are requested at the same time, each with a time limit of 60 seconds and at most 3 tries
 
 ## Preview and final file
-- **Listen** plays the audio in the application without creating a file. **Save audio** writes the final file
+- **Listen** plays the audio in the application, sentence by sentence, without creating a file. **Save audio** writes the final file
+- For listening, the UI calls `PrepareAsync` once and then `GenerateSentenceAsync` for each sentence, with the current choices. So a change is heard from the next sentence
+- `GenerateAsync` joins everything for the final file. More than 2 hours (`MaxDuration`) is refused: it would need too much memory
+- `AudioService.GetSentences` is the only place that gives sentences their number. The UI uses it to show and highlight them
 - Both use the same sentences from the cache, so saving after listening costs nothing. The cache is in memory only: it is empty after a restart
 - A sentence is generated again only when its text, voice or speed changes. Changing the time between sentences never calls the service
 - Final file: `%USERPROFILE%\.rubypdfplayer\audio\<pdf name>.<language>.mp3`. Ask before replacing an existing file

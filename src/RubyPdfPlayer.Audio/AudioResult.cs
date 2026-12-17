@@ -16,6 +16,9 @@ public enum AudioStatus
     /// <summary>The text has more speakers than there are voices.</summary>
     TooManySpeakers,
 
+    /// <summary>The audio would be longer than <see cref="AudioService.MaxDuration"/>.</summary>
+    TooLong,
+
     /// <summary>The speech service failed.</summary>
     SpeechError,
 
@@ -26,7 +29,10 @@ public enum AudioStatus
     Cancelled,
 }
 
-/// <summary>What happened, with a message for the user. <see cref="Samples"/> is set only for <see cref="AudioStatus.Success"/>.</summary>
+/// <summary>
+/// What happened, with a message for the user. <see cref="Samples"/> is set only for <see cref="AudioStatus.Success"/>,
+/// and not by <see cref="AudioService.PrepareAsync"/>.
+/// </summary>
 /// <param name="Samples">The sound in the format of <see cref="PcmFormat"/>.</param>
 public sealed record AudioResult(AudioStatus Status, string Message, byte[]? Samples = null)
 {

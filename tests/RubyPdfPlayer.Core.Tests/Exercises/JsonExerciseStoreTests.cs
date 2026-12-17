@@ -49,6 +49,19 @@ public class JsonExerciseStoreTests
         Assert.That(_store.GetPath(pdfPath, ExerciseLanguage.De), Is.EqualTo(Path.Combine(_folder, expectedName)));
     }
 
+    [Test]
+    public void Title_IsSavedAndListed_AndLeftOutWithoutOne()
+    {
+        var exercise = new ExerciseDocument { SourcePdf = "Lektion5.pdf", Segments = [new Segment("S1", "Ja.")] };
+        var path = _store.Save(exercise);
+        Assert.That(File.ReadAllText(path), Does.Not.Contain("title"));
+
+        exercise.Title = "Im Café";
+        _store.Update(path, exercise);
+
+        Assert.That(_store.List().Exercises.Select(info => (info.Title, info.JsonPath)), Is.EqualTo(new[] { ("Im Café", path) }));
+    }
+
     [TestCase("")]
     [TestCase(" ")]
     [TestCase(@"C:\pdfs\")]

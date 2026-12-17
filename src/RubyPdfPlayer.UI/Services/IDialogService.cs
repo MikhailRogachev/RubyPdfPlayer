@@ -8,4 +8,7 @@ public interface IDialogService
 
     /// <summary>Asks a yes/no question.</summary>
     bool Confirm(string title, string question);
+
+    /// <summary>Lets the user change a short text. Returns <c>null</c> when the user cancels.</summary>
+    string? AskText(string title, string label, string text);
 }

@@ -1,6 +1,6 @@
 # RubyPdfPlayer.UI
 
-The WPF application: the user opens a PDF, gets its text from the LLM and, later, listens to it. Project-wide rules are in the root `CLAUDE.md`. How a PDF is processed is in `src/RubyPdfPlayer.LLM.Client/CLAUDE.md`.
+The WPF application: the user opens a PDF, gets its text from the LLM and listens to it. Project-wide rules are in the root `CLAUDE.md`. How a PDF is processed is in `src/RubyPdfPlayer.LLM.Client/CLAUDE.md`.
 
 ## Boundaries
 - Shows data, asks the user questions and calls the other projects. No PDF, LLM or audio logic here
@@ -40,6 +40,7 @@ The left column has two parts.
 **Saved exercises**: the list of all exercises in the exercises folder, newest first, with name, language and date.
 - Selecting one opens its text. It needs no PDF, no model and no API key, so it also works when no model is available
 - The list is read again whenever the user comes back to the window. Change only what is different, so the selection stays
+- Right-click menu: **Rename** (F2), **Show in folder** (opens the exercises folder with the JSON file selected) and **Delete** (Del). Renaming keeps the text open and the audio running. Deleting asks first and uses the Recycle Bin (`IRecycleBin`)
 - Damaged files are left out and logged once. They must not stop the user
 - A new text is added to the list and selected
 
@@ -52,6 +53,13 @@ The left column has two parts.
 
 The text in the middle always belongs to the selected exercise. Choosing another file or language clears the selection and the text, and hides the Audio column. The line at the bottom shows progress, success and errors.
 
+## The text
+- Each sentence can be clicked (`SentenceInlines`, style "SentenceStyle"). The current sentence is highlighted, and the text scrolls with it
+- A click plays only this sentence, also one of the narrator. **Listen** then starts from it. After **Stop**, or at the end, it starts from the beginning
+- **Edit** opens the editor (`ExerciseEditor`) in place of the text: name and gender of each speaker, and text and speaker of each line. Empty lines are removed when saving
+- While editing, the Audio column is hidden and the left column is locked. Ask before unsaved changes are lost, also when the window closes
+- Invalid changes are not saved: show the reason and keep the editor open
+
 ## Audio column
 `AudioViewModel`. Appears when a text is shown, because only then the speakers are known. From top to bottom:
 
@@ -61,12 +69,15 @@ The text in the middle always belongs to the selected exercise. Choosing another
 2. **Include narrator**: checkbox, off by default
 3. **Audio speed**: slider from 0.5× to 1.5×, in steps of 0.1
 4. **Time between sentences**: slider from 0 to 20 seconds, in steps of 1
-5. **Listen**: plays the audio in the application. While it is generated or played, the button becomes **Stop**
-6. **Save audio**: writes the final MP3 file. Ask before replacing an existing one
+5. **Repeat each sentence**: slider from 1× to 5×
+6. **Listen**: plays the sentences one after the other. While they are played, the buttons are **Pause**/**Continue** and **Stop**; for anything else that runs, only **Stop**
+7. **Save audio**: writes the final MP3 file. Ask before replacing an existing one
+8. **Show in folder**: opens the folder with the MP3 file selected. Shown only when this exercise has an MP3 file
 
 - Only one thing runs at a time: a sample stops the audio and the other way round. Start everything through `RunAsync`, which waits until the one before has ended
 - While a file is saved, samples, other exercises and new texts are locked, so nothing stops it by accident. **Stop** still works
 - After an audio was stopped, its late messages must not appear
+- The choices are read again for every sentence: a change is heard from the next one, without stopping
 - Say "sentence" in the window, not "phrase"
 - Choices are saved as soon as the user changes them
 - Show progress while sentences are generated, and errors in the line at the bottom
