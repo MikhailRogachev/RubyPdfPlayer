@@ -28,12 +28,24 @@ public sealed partial class MainViewModel : ObservableObject
         IExerciseStore exerciseStore,
         IDialogService dialogs,
         AppSettings settings,
+        AudioViewModel audio,
         ILogger<MainViewModel> logger)
     {
         _recognition = recognition;
         _exerciseStore = exerciseStore;
         _dialogs = dialogs;
         _logger = logger;
+
+        Audio = audio;
+        Audio.MessageChanged += Show;
+        Audio.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AudioViewModel.IsSaving))
+            {
+                OnPropertyChanged(nameof(CanChangeExercise));
+                GetTextCommand.NotifyCanExecuteChanged();
+            }
+        };
 
         Languages = [.. Enum.GetValues<ExerciseLanguage>().Select(language => new LanguageOption(language))];
         Models = [.. settings.Models.Select(model => new ModelOption(model, settings.IsAvailable(model)))];
@@ -45,6 +57,9 @@ public sealed partial class MainViewModel : ObservableObject
                 $"No model can be used yet. Add an API key to {AppFolders.SettingsFile}, then start the application again.");
         }
     }
+
+    /// <summary>The Audio column for the open exercise.</summary>
+    public AudioViewModel Audio { get; }
 
     /// <summary>The saved exercises, newest first.</summary>
     public ObservableCollection<ExerciseOption> Exercises { get; } = [];
@@ -75,11 +90,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
+    [NotifyPropertyChangedFor(nameof(CanChangeExercise))]
     [NotifyCanExecuteChangedFor(nameof(RefreshExercisesCommand))]
     public partial bool IsBusy { get; private set; }
 
     /// <summary>While the model works, only Cancel can be used.</summary>
     public bool IsIdle => !IsBusy;
+
+    /// <summary>Opening another exercise would stop saving the audio file, so it has to wait.</summary>
+    public bool CanChangeExercise => IsIdle && !Audio.IsSaving;
 
     [ObservableProperty]
     public partial IReadOnlyList<TextLine> Lines { get; private set; } = [];
@@ -169,7 +188,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private bool CanGetText() => PdfPath is not null && SelectedLanguage is not null && SelectedModel is { IsAvailable: true };
+    private bool CanGetText() => !Audio.IsSaving && PdfPath is not null && SelectedLanguage is not null && SelectedModel is { IsAvailable: true };
 
     [RelayCommand(CanExecute = nameof(CanGetText), IncludeCancelCommand = true)]
     private async Task GetTextAsync(CancellationToken cancellationToken)
@@ -252,10 +271,12 @@ public sealed partial class MainViewModel : ObservableObject
             Lines = [.. exercise.Segments.Select(segment =>
                 new TextLine(names.GetValueOrDefault(segment.Speaker, string.Empty), segment.Text))];
             Show(MessageKind.Success, message);
+            Audio.Open(exercise);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             Lines = [];
+            Audio.Close();
             _logger.LogError(ex, "The exercise file {Path} can't be opened", jsonPath);
             Show(MessageKind.Error, $"The saved text can't be opened. File: {jsonPath}");
         }
@@ -269,6 +290,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ClearResult()
     {
+        Audio.Close();
         Lines = [];
         Show(MessageKind.Info, string.Empty);
     }

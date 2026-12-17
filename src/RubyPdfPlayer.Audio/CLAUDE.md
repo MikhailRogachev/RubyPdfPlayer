@@ -2,8 +2,6 @@
 
 Turns an exercise JSON file into audio for listening and repeating. Project-wide rules are in the root `CLAUDE.md`.
 
-Status: this project is complete up to the joined audio. Playing it, encoding MP3, saving the final file and the Audio column in the window are not built yet. `AddAudio()` is not called by the UI yet.
-
 ## Boundaries
 - References only `RubyPdfPlayer.Core`. Reads exercises through `IExerciseStore`; never calls an LLM and never changes the exercise file
 - No UI code. Playing audio and encoding MP3 need Windows: they are behind interfaces and implemented in `RubyPdfPlayer.UI`, so this project stays `net10.0`

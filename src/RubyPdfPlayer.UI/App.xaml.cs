@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
+using RubyPdfPlayer.Audio;
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
@@ -70,7 +71,12 @@ public partial class App : Application
         services.AddSingleton(settings);
         services.AddSingleton<IExerciseStore>(_ => new JsonExerciseStore());
         services.AddLlmClient();
+        services.AddAudio();
         services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<IAudioPlayer, WindowsAudio>();
+        services.AddSingleton<IMp3Writer, WindowsAudio>();
+        services.AddSingleton(new AudioFolder(AppFolders.AudioFolder));
+        services.AddSingleton<AudioViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
 

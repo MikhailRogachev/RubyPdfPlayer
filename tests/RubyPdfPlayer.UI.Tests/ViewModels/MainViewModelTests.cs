@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Microsoft.Extensions.Logging.Abstractions;
 using RubyPdfPlayer.Core.Exercises;
@@ -33,6 +34,7 @@ public class MainViewModelTests
     private FakeDialogs _dialogs = null!;
     private FakeProvider _provider = null!;
     private JsonExerciseStore _store = null!;
+    private AudioFixture _audio = null!;
 
     [SetUp]
     public void SetUp()
@@ -47,6 +49,7 @@ public class MainViewModelTests
         _dialogs = new FakeDialogs { Pdf = pdfPath };
         _provider = new FakeProvider();
         _store = new JsonExerciseStore(Path.Combine(_tempDir, "exercises"));
+        _audio = new AudioFixture(_tempDir, _store, _dialogs);
     }
 
     [TearDown]
@@ -241,10 +244,12 @@ public class MainViewModelTests
 
         await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
 
+        // The list shows the date in the short format of the PC, e.g. "17.12.2026" or "17-Dec-26".
+        var date = viewModel.Exercises[0].Info.CreatedAt.ToLocalTime().ToString("d", CultureInfo.CurrentCulture);
         Assert.Multiple(() =>
         {
             Assert.That(viewModel.Exercises.Select(e => e.Name), Is.EqualTo(new[] { "Lektion2", "Lektion1" }));
-            Assert.That(viewModel.Exercises[0].Details, Does.StartWith("Russian · ").And.Contain("2026"));
+            Assert.That(viewModel.Exercises[0].Details, Is.EqualTo($"Russian · {date}"));
             Assert.That(viewModel.SelectedExercise, Is.Null);
         });
     }
@@ -348,6 +353,56 @@ public class MainViewModelTests
         Assert.That(viewModel.Lines, Is.Empty);
     }
 
+    [Test]
+    public async Task OpenExercise_OpensTheAudioColumn_AndClosingHidesIt()
+    {
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        var viewModel = CreateViewModel();
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+        Assert.That(viewModel.Audio.IsOpen, Is.False);
+
+        viewModel.SelectedExercise = viewModel.Exercises[0];
+        Assert.That(viewModel.Audio.IsOpen, Is.True);
+        Assert.That(viewModel.Audio.Speakers.Select(s => s.Name), Is.EqualTo(new[] { "Anna" }));
+
+        viewModel.ChooseFileCommand.Execute(null);
+        Assert.That(viewModel.Audio.IsOpen, Is.False);
+    }
+
+    [Test]
+    public async Task AudioMessage_IsShownInTheWindow()
+    {
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        _audio.Synthesizer.IsConfigured = false;
+        var viewModel = CreateViewModel();
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+        viewModel.SelectedExercise = viewModel.Exercises[0];
+
+        await viewModel.Audio.ListenCommand.ExecuteAsync(null);
+
+        Assert.That(viewModel.MessageKind, Is.EqualTo(MessageKind.Error));
+        Assert.That(viewModel.Message, Does.Contain("Text-to-Speech key"));
+    }
+
+    [Test]
+    public async Task WhileSavingAudio_TheExerciseCannotBeChanged()
+    {
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        var viewModel = CreateReadyViewModel();
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+        viewModel.SelectedExercise = viewModel.Exercises[0];
+        _audio.Writer.Wait = new TaskCompletionSource();
+
+        var saving = viewModel.Audio.SaveAudioCommand.ExecuteAsync(null);
+        Assert.That(viewModel.CanChangeExercise, Is.False);
+        Assert.That(viewModel.GetTextCommand.CanExecute(null), Is.False);
+
+        _audio.Writer.Wait.SetResult();
+        await saving.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.That(viewModel.CanChangeExercise, Is.True);
+        Assert.That(viewModel.GetTextCommand.CanExecute(null), Is.True);
+    }
+
     private string SaveExercise(string sourcePdf, ExerciseLanguage language, int day) => _store.Save(new ExerciseDocument
     {
         SourcePdf = sourcePdf,
@@ -361,7 +416,7 @@ public class MainViewModelTests
     private MainViewModel CreateViewModel() => new(
         new PdfRecognitionService(
             _settings, new FakeInspector(), new FakePrompts(), new LlmProviderFactory(_provider), _store, TimeProvider.System),
-        _store, _dialogs, _settings, NullLogger<MainViewModel>.Instance);
+        _store, _dialogs, _settings, _audio.ViewModel, NullLogger<MainViewModel>.Instance);
 
     private MainViewModel CreateReadyViewModel()
     {
@@ -371,7 +426,7 @@ public class MainViewModelTests
         return viewModel;
     }
 
-    private sealed class FakeDialogs : IDialogService
+    internal sealed class FakeDialogs : IDialogService
     {
         public string? Pdf { get; set; }
 
