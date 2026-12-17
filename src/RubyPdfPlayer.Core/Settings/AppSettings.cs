@@ -4,7 +4,7 @@ namespace RubyPdfPlayer.Core.Settings;
 
 /// <summary>
 /// Everything stored in <c>%USERPROFILE%\.rubypdfplayer\settings.json</c>:
-/// the models the user can choose and the credentials for each provider.
+/// the models the user can choose, the credentials for each provider and for the speech service.
 /// </summary>
 public sealed class AppSettings
 {
@@ -14,6 +14,9 @@ public sealed class AppSettings
     public List<LlmModel> Models { get; set; } = [];
 
     public Dictionary<LlmProvider, ProviderCredentials> Credentials { get; set; } = [];
+
+    /// <summary>The Google Cloud Text-to-Speech key. Separate from the Gemini key in <see cref="Credentials"/>.</summary>
+    public ProviderCredentials Speech { get; set; } = new();
 
     /// <summary>The settings written on first run. The user fills in the Gemini model ID and the API keys.</summary>
     public static AppSettings CreateDefault() => new()
@@ -55,5 +58,6 @@ public sealed class AppSettings
         Models ??= [];
         Models.RemoveAll(m => m is null);
         Credentials ??= [];
+        Speech ??= new ProviderCredentials();
     }
 }

@@ -182,6 +182,29 @@ public class JsonSettingsStoreTests
         });
     }
 
+    [Test]
+    public void Load_FileWithoutSpeechSection_HasEmptySpeechKey()
+    {
+        WriteModel("""{ "id": "x", "displayName": "X", "provider": "Google" }""");
+
+        Assert.That(new JsonSettingsStore(_filePath).Load().Speech.HasApiKey, Is.False);
+    }
+
+    [Test]
+    public void SaveThenLoad_KeepsSpeechKeyApartFromGeminiKey()
+    {
+        var store = new JsonSettingsStore(_filePath);
+        var saved = AppSettings.CreateDefault();
+        saved.Speech.ApiKey = "speech-key";
+        saved.Credentials[LlmProvider.Google].ApiKey = "gemini-key";
+
+        store.Save(saved);
+        var loaded = store.Load();
+
+        Assert.That(loaded.Speech.ApiKey, Is.EqualTo("speech-key"));
+        Assert.That(loaded.Credentials[LlmProvider.Google].ApiKey, Is.EqualTo("gemini-key"));
+    }
+
     private void WriteModel(string model)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
