@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -10,13 +11,17 @@ using RubyPdfPlayer.UI.Services;
 
 namespace RubyPdfPlayer.UI.ViewModels;
 
-/// <summary>The main window: choose a PDF, a language and a model, then get the text.</summary>
+/// <summary>
+/// The main window: open a saved exercise, or choose a PDF, a language and a model and get the text.
+/// </summary>
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly PdfRecognitionService _recognition;
     private readonly IExerciseStore _exerciseStore;
     private readonly IDialogService _dialogs;
     private readonly ILogger<MainViewModel> _logger;
+    private readonly HashSet<string> _reportedFiles = [];
+    private int _lastRefresh;
 
     public MainViewModel(
         PdfRecognitionService recognition,
@@ -41,6 +46,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>The saved exercises, newest first.</summary>
+    public ObservableCollection<ExerciseOption> Exercises { get; } = [];
+
+    /// <summary>The exercise whose text is shown. Selecting one opens it, without the PDF or a model.</summary>
+    [ObservableProperty]
+    public partial ExerciseOption? SelectedExercise { get; set; }
+
     public IReadOnlyList<LanguageOption> Languages { get; }
 
     public IReadOnlyList<ModelOption> Models { get; }
@@ -63,6 +75,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshExercisesCommand))]
     public partial bool IsBusy { get; private set; }
 
     /// <summary>While the model works, only Cancel can be used.</summary>
@@ -77,10 +90,75 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial MessageKind MessageKind { get; private set; }
 
-    // The text on the right always belongs to the file and language on the left.
-    partial void OnPdfPathChanged(string? value) => ClearResult();
+    partial void OnSelectedExerciseChanged(ExerciseOption? value)
+    {
+        if (value is null)
+        {
+            ClearResult();
+        }
+        else
+        {
+            ShowExercise(value.Info.JsonPath, $"Opened the {value.Info.Language.ToDisplayName()} text of {value.Info.SourcePdf}.");
+        }
+    }
 
-    partial void OnSelectedLanguageChanged(LanguageOption? value) => ClearResult();
+    // A new file or language is the start of a new text, so the old one must not stay next to it.
+    partial void OnPdfPathChanged(string? value) => CloseExercise();
+
+    partial void OnSelectedLanguageChanged(LanguageOption? value) => CloseExercise();
+
+    /// <summary>Reads the exercises folder again. The window calls it whenever the user comes back to it.</summary>
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private async Task RefreshExercisesAsync()
+    {
+        var refresh = ++_lastRefresh;
+        ExerciseList list;
+        try
+        {
+            list = await Task.Run(_exerciseStore.List);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The exercises folder can't be read");
+            Show(MessageKind.Error, "The saved exercises can't be listed. The log file has the details.");
+            return;
+        }
+
+        // A newer refresh has started in the meantime: its result is the right one.
+        if (refresh != _lastRefresh)
+        {
+            return;
+        }
+
+        foreach (var path in list.UnreadableFiles.Where(_reportedFiles.Add))
+        {
+            _logger.LogWarning("{Path} is not a readable exercise. It is not in the list", path);
+        }
+
+        Update([.. list.Exercises.Select(info => new ExerciseOption(info))]);
+    }
+
+    /// <summary>Changes only what is different, so the selection and the scroll position stay.</summary>
+    private void Update(List<ExerciseOption> options)
+    {
+        if (SelectedExercise is { } selected && !options.Contains(selected))
+        {
+            SelectedExercise = null;
+        }
+
+        foreach (var removed in Exercises.Except(options).ToList())
+        {
+            Exercises.Remove(removed);
+        }
+
+        for (var i = 0; i < options.Count; i++)
+        {
+            if (i == Exercises.Count || Exercises[i] != options[i])
+            {
+                Exercises.Insert(i, options[i]);
+            }
+        }
+    }
 
     [RelayCommand]
     private void ChooseFile()
@@ -100,7 +178,7 @@ public sealed partial class MainViewModel : ObservableObject
         var language = SelectedLanguage!.Language;
         var model = SelectedModel!.Model;
 
-        ClearResult();
+        CloseExercise();
         IsBusy = true;
         try
         {
@@ -115,7 +193,7 @@ public sealed partial class MainViewModel : ObservableObject
                 }
                 else
                 {
-                    ShowExercise(result.JsonPath!, $"Opened the saved {language.ToDisplayName()} text of {FileName}.");
+                    await SelectExerciseAsync(result.JsonPath!, $"Opened the saved {language.ToDisplayName()} text of {FileName}.");
                     return;
                 }
             }
@@ -123,7 +201,7 @@ public sealed partial class MainViewModel : ObservableObject
             switch (result.Status)
             {
                 case RecognitionStatus.Success:
-                    ShowExercise(result.JsonPath!, result.Message);
+                    await SelectExerciseAsync(result.JsonPath!, result.Message);
                     break;
                 case RecognitionStatus.Cancelled:
                     ClearResult();
@@ -143,6 +221,24 @@ public sealed partial class MainViewModel : ObservableObject
             () => _recognition.ProcessAsync(pdfPath, language, model, overwrite, cancellationToken), CancellationToken.None);
     }
 
+    /// <summary>Selects an exercise that was just saved or found, so the list and the text belong together.</summary>
+    private async Task SelectExerciseAsync(string jsonPath, string message)
+    {
+        await RefreshExercisesAsync();
+        SelectedExercise = Exercises.FirstOrDefault(
+            option => string.Equals(option.Info.JsonPath, jsonPath, StringComparison.OrdinalIgnoreCase));
+
+        // Selecting has opened it already. A damaged file is not in the list: opening it shows the error.
+        if (SelectedExercise is null)
+        {
+            ShowExercise(jsonPath, message);
+        }
+        else if (MessageKind == MessageKind.Success)
+        {
+            Show(MessageKind.Success, message);
+        }
+    }
+
     private void ShowExercise(string jsonPath, string message)
     {
         try
@@ -159,9 +255,16 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
+            Lines = [];
             _logger.LogError(ex, "The exercise file {Path} can't be opened", jsonPath);
             Show(MessageKind.Error, $"The saved text can't be opened. File: {jsonPath}");
         }
+    }
+
+    private void CloseExercise()
+    {
+        SelectedExercise = null;
+        ClearResult();
     }
 
     private void ClearResult()

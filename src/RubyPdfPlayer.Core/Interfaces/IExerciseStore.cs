@@ -14,6 +14,13 @@ public interface IExerciseStore
     /// <summary>Saves the exercise, replacing any existing file, and returns its path.</summary>
     string Save(ExerciseDocument exercise);
 
+    /// <summary>
+    /// Lists all saved exercises. A damaged file doesn't stop it. Audio settings (<c>*.audio.json</c>) are not exercises.
+    /// </summary>
+    /// <exception cref="IOException">The folder can't be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user has no access to the folder.</exception>
+    ExerciseList List();
+
     /// <summary>Loads an exercise file.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file is not a valid exercise.</exception>

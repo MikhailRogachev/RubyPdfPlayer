@@ -190,6 +190,48 @@ public class JsonExerciseStoreTests
     }
 
     [Test]
+    public void List_NewestFirst_WithOneEntryPerLanguage()
+    {
+        _store.Save(CreateExercise());
+        var russian = CreateExercise();
+        russian.Language = ExerciseLanguage.Ru;
+        russian.CreatedAt = russian.CreatedAt.AddDays(1);
+        _store.Save(russian);
+
+        var list = _store.List();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(list.Exercises.Select(e => e.Language), Is.EqualTo(new[] { ExerciseLanguage.Ru, ExerciseLanguage.De }));
+            Assert.That(list.Exercises.Select(e => e.SourcePdf), Is.All.EqualTo("Lektion5.pdf"));
+            Assert.That(list.Exercises[0].JsonPath, Is.EqualTo(_store.GetPath("Lektion5.pdf", ExerciseLanguage.Ru)));
+            Assert.That(list.UnreadableFiles, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void List_SkipsOtherFilesAndReportsDamagedOnes()
+    {
+        _store.Save(CreateExercise());
+        File.WriteAllText(Path.Combine(_folder, "Lektion5.de.audio.json"), "{}");
+        File.WriteAllText(Path.Combine(_folder, "notes.txt"), "x");
+        File.WriteAllText(Path.Combine(_folder, "damaged.de.json"), "{ not json");
+        File.WriteAllText(Path.Combine(_folder, "empty.de.json"), "{}");
+
+        var list = _store.List();
+
+        Assert.That(list.Exercises, Has.Count.EqualTo(1));
+        Assert.That(list.UnreadableFiles.Select(Path.GetFileName), Is.EquivalentTo(new[] { "damaged.de.json", "empty.de.json" }));
+    }
+
+    [Test]
+    public void List_NoFolderYet_IsEmpty()
+    {
+        Assert.That(_store.List().Exercises, Is.Empty);
+        Assert.That(Directory.Exists(_folder), Is.False, "listing creates nothing");
+    }
+
+    [Test]
     public void Load_MissingFile_ThrowsFileNotFound()
     {
         Assert.Throws<FileNotFoundException>(() => _store.Load(Path.Combine(_folder, "missing.json")));

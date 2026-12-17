@@ -20,28 +20,36 @@ flowchart TD
     AudioViewModel --> AudioService["AudioService (RubyPdfPlayer.Audio)"]
     AudioViewModel --> Player["IAudioPlayer: play, stop"]
     ViewModel --> Service["PdfRecognitionService"]
-    ViewModel --> Store["IExerciseStore: load the saved exercise"]
+    ViewModel --> Store["IExerciseStore: list and load saved exercises"]
     ViewModel --> Settings["AppSettings: model list, default model"]
 ```
 
 ## MVVM rules
 - Use `CommunityToolkit.Mvvm`: `[ObservableProperty]` on partial properties, `[RelayCommand]` on methods
-- Logic is in view models. The code-behind of a view has only `InitializeComponent` and setting `DataContext`. The exception is `DialogService`, which shows the Windows dialogs
+- Logic is in view models. The code-behind of a view has only `InitializeComponent`, setting `DataContext` and passing window events to a command. The exception is `DialogService`, which shows the Windows dialogs
 - View models use no WPF types such as `MessageBox`, `OpenFileDialog` or `Window`, so they can be tested. They ask through `IDialogService`
 - Views and view models are registered in `CreateServices` in `App.xaml.cs` and get their dependencies through the constructor
 - Never block the UI thread: call the service in the background with `await`, and pass a `CancellationToken`
 
 ## Main window
-The window has three columns, in the order the user needs them: choose and get the text (left), the text (middle), audio (right).
+The window has three columns, in the order the user needs them: open or get a text (left), the text (middle), audio (right).
 
-Left column, from top to bottom:
+The left column has two parts.
+
+**Saved exercises**: the list of all exercises in the exercises folder, newest first, with name, language and date.
+- Selecting one opens its text. It needs no PDF, no model and no API key, so it also works when no model is available
+- The list is read again whenever the user comes back to the window. Change only what is different, so the selection stays
+- Damaged files are left out and logged once. They must not stop the user
+- A new text is added to the list and selected
+
+**New from PDF**, from top to bottom:
 
 1. **Choose file**: opens a file dialog for `*.pdf` and shows the file name
 2. **Language**: German, English or Russian. Nothing is preselected: the user must choose
 3. **Model**: the models from the settings. The default model is preselected; models where `IsAvailable` is false are shown but can't be selected
 4. **Get text**: enabled when a file, a language and an available model are chosen. While it runs, it becomes **Cancel** and the other controls are disabled
 
-The text in the middle always belongs to the file and language on the left: changing one of them clears the text and hides the Audio column. The line at the bottom shows progress, success and errors.
+The text in the middle always belongs to the selected exercise. Choosing another file or language clears the selection and the text, and hides the Audio column. The line at the bottom shows progress, success and errors.
 
 ## Audio column (planned)
 Appears when a text is shown, because only then the speakers are known. From top to bottom:
@@ -63,8 +71,8 @@ Appears when a text is shown, because only then the speakers are known. From top
 ## Results of `ProcessAsync`
 | Status | What the UI does |
 |---|---|
-| `Success` | Load the exercise from `JsonPath` and show the text by speaker |
-| `AlreadyExists` | Ask whether to replace it. Yes: call again with `overwrite: true`. No: show the saved exercise, without calling the model |
+| `Success` | Refresh the list, select the new exercise and show its text by speaker |
+| `AlreadyExists` | Ask whether to replace it. Yes: call again with `overwrite: true`. No: select the saved exercise, without calling the model |
 | `Cancelled` | Return to the state before the start, without an error |
 | Any other | Show `Message` as an error in the window. Keep the chosen file, language and model so the user can try again |
 
