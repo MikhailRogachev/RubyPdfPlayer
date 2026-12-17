@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace RubyPdfPlayer.Core.Settings;
 
-/// <summary>The credentials for one provider. Stored as plain text in the settings file.</summary>
+/// <summary>The credentials for one provider. Readable only in memory: <see cref="JsonSettingsStore"/> encrypts them in the file.</summary>
 public sealed class ProviderCredentials
 {
     public string ApiKey { get; set; } = string.Empty;

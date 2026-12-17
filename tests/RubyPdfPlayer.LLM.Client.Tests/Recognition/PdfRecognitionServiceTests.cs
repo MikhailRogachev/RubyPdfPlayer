@@ -591,6 +591,8 @@ public class PdfRecognitionServiceTests
 
             return Error is null ? Task.FromResult(Response) : Task.FromException<LlmResponse>(Error);
         }
+
+        public Task CheckAsync(string modelId, string apiKey, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     /// <summary>Every time limit runs out at once.</summary>

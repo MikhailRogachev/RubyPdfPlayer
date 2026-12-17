@@ -35,6 +35,12 @@ internal sealed class FakeGeminiServer : IDisposable
         return this;
     }
 
+    public FakeGeminiServer Returns(string json)
+    {
+        _answers.Enqueue(connection => WriteAsync(connection, "200 OK", "application/json", json));
+        return this;
+    }
+
     public FakeGeminiServer Fails(int status, string message)
     {
         _answers.Enqueue(connection => WriteAsync(connection, $"{status} Error", "application/json",
@@ -93,6 +99,12 @@ internal sealed class FakeGeminiServer : IDisposable
         var body = text[(headerEnd + 4)..];
         var length = text[..headerEnd].Split("\r\n")
             .FirstOrDefault(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
+        if (length is null && !text[..headerEnd].Contains("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
+        {
+            // A GET request has no body.
+            return true;
+        }
+
         return length is null
             ? body.EndsWith("0\r\n\r\n", StringComparison.Ordinal)
             : Encoding.UTF8.GetByteCount(body) >= int.Parse(length.Split(':')[1]);

@@ -53,7 +53,9 @@ flowchart TD
 ## Speech service
 - Google Cloud Text-to-Speech through its official C# client (`Google.Cloud.TextToSpeech.V1`), voices "Chirp 3: HD": the same 30 voices (14 female, 16 male) for German, English and Russian. Voice name: `<locale>-Chirp3-HD-<name>`
 - Only `GoogleSpeechSynthesizer` uses the Google client
-- The key is `speech.apiKey` in `settings.json`, separate from the Gemini key (`credentials.Google`). Stored as plain text for now. Never log or print it. Without it, the result is `NoApiKey`
+- The key is `speech.apiKey` in `settings.json`, separate from the Gemini key (`credentials.Google`). Never log or print it. Without it, the result is `NoApiKey`
+- The user can change the key while the application runs: `GoogleSpeechSynthesizer` creates a new client when the key is different
+- `SpeechKeyChecker` checks a key for the settings window. It asks for the list of voices and speaks nothing, so it costs nothing
 - The format inside the application is always 24 kHz, 16 bit, mono (`PcmFormat`)
 - At most 4 sentences are requested at the same time, each with a time limit of 60 seconds and at most 3 tries
 

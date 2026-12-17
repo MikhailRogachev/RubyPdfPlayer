@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
 
 namespace RubyPdfPlayer.Core.Tests.Settings;
@@ -203,6 +206,125 @@ public class JsonSettingsStoreTests
 
         Assert.That(loaded.Speech.ApiKey, Is.EqualTo("speech-key"));
         Assert.That(loaded.Credentials[LlmProvider.Google].ApiKey, Is.EqualTo("gemini-key"));
+    }
+
+    [Test]
+    public void Encryption_SaveThenLoad_HidesTheKeysInTheFile()
+    {
+        var store = new JsonSettingsStore(_filePath, new FakeProtector());
+        var saved = AppSettings.CreateDefault();
+        saved.Credentials[LlmProvider.Anthropic].ApiKey = "claude-key";
+        saved.Speech.ApiKey = "speech-key";
+
+        store.Save(saved);
+
+        var json = File.ReadAllText(_filePath);
+        var loaded = store.Load();
+        Assert.Multiple(() =>
+        {
+            Assert.That(json, Does.Not.Contain("claude-key").And.Not.Contain("speech-key"));
+            Assert.That(json, Does.Contain("\"apiKey\": \"encrypted:"));
+            Assert.That(json, Does.Contain("\"apiKey\": \"\""), "a missing key stays empty");
+            Assert.That(loaded.Credentials[LlmProvider.Anthropic].ApiKey, Is.EqualTo("claude-key"));
+            Assert.That(loaded.Speech.ApiKey, Is.EqualTo("speech-key"));
+            Assert.That(loaded.HasUnreadableKeys, Is.False);
+            Assert.That(saved.Speech.ApiKey, Is.EqualTo("speech-key"), "saving changes only the file");
+            Assert.That(Directory.GetFiles(Path.GetDirectoryName(_filePath)!), Has.Length.EqualTo(1), "no temporary file is left");
+        });
+    }
+
+    [Test]
+    public void Encryption_PlainKeys_AreEncryptedWhenLoaded_AndTheRestOfTheFileStays()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        const string json = """
+            {
+              // my comment
+              "defaultModel": "m",
+              "models": [],
+              "credentials": { "Google": { "apiKey": "same-key" }, "Anthropic": { "apiKey": "" } },
+              "speech": { "apiKey": "same-key" },
+            }
+            """;
+        File.WriteAllText(_filePath, json);
+        var store = new JsonSettingsStore(_filePath, new FakeProtector());
+
+        var first = store.Load();
+        var encrypted = File.ReadAllText(_filePath);
+        var second = store.Load();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Credentials[LlmProvider.Google].ApiKey, Is.EqualTo("same-key"));
+            Assert.That(encrypted, Is.EqualTo(json.Replace("same-key", "encrypted:" + new FakeProtector().Protect("same-key"))));
+            Assert.That(second.Speech.ApiKey, Is.EqualTo("same-key"));
+            Assert.That(File.ReadAllText(_filePath), Is.EqualTo(encrypted), "nothing is written the second time");
+            Assert.That(store.EncryptionError, Is.Null);
+        });
+    }
+
+    [Test]
+    public void Encryption_PlainKeyWithEscapedCharacters_IsEncryptedToo()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        File.WriteAllText(_filePath, """{ "speech": { "apiKey": "a\u002Bb" } }""");
+        var store = new JsonSettingsStore(_filePath, new FakeProtector());
+
+        Assert.That(store.Load().Speech.ApiKey, Is.EqualTo("a+b"));
+        Assert.That(File.ReadAllText(_filePath), Does.Contain("encrypted:").And.Not.Contain("u002Bb"));
+        Assert.That(store.Load().Speech.ApiKey, Is.EqualTo("a+b"));
+    }
+
+    [Test]
+    public void Encryption_KeysOfAnotherPc_AreEmptyAndReported_AndTheFileStays()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        const string json = """{ "credentials": { "Google": { "apiKey": "encrypted:other-pc" } }, "speech": { "apiKey": "" } }""";
+        File.WriteAllText(_filePath, json);
+
+        var settings = new JsonSettingsStore(_filePath, new FakeProtector()).Load();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(settings.HasUnreadableKeys, Is.True);
+            Assert.That(settings.Credentials[LlmProvider.Google].HasApiKey, Is.False);
+            Assert.That(File.ReadAllText(_filePath), Is.EqualTo(json));
+        });
+    }
+
+    [Test]
+    public void Encryption_Fails_KeysStillWork_AndTheErrorIsReported()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        const string json = """{ "speech": { "apiKey": "key" } }""";
+        File.WriteAllText(_filePath, json);
+        var store = new JsonSettingsStore(_filePath, new FakeProtector { Fails = true });
+
+        Assert.That(store.Load().Speech.ApiKey, Is.EqualTo("key"));
+        Assert.That(store.EncryptionError, Is.InstanceOf<CryptographicException>());
+        Assert.That(File.ReadAllText(_filePath), Is.EqualTo(json));
+    }
+
+    private sealed class FakeProtector : ISecretProtector
+    {
+        public bool Fails { get; init; }
+
+        public string Protect(string text) => Fails
+            ? throw new CryptographicException("no")
+            : Convert.ToBase64String([.. Encoding.UTF8.GetBytes("me:" + text).Reverse()]);
+
+        public string Unprotect(string protectedText)
+        {
+            try
+            {
+                var text = Encoding.UTF8.GetString([.. Enumerable.Reverse(Convert.FromBase64String(protectedText))]);
+                return text.StartsWith("me:", StringComparison.Ordinal) ? text[3..] : throw new CryptographicException("not me");
+            }
+            catch (FormatException ex)
+            {
+                throw new CryptographicException("damaged", ex);
+            }
+        }
     }
 
     private void WriteModel(string model)

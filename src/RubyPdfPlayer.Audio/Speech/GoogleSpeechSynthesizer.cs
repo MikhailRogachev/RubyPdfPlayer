@@ -25,30 +25,48 @@ public sealed class GoogleSpeechSynthesizer : ISpeechSynthesizer
                 retryFilter: RetrySettings.FilterForStatusCodes(StatusCode.Unavailable, StatusCode.ResourceExhausted))),
     };
 
-    private readonly Lazy<TextToSpeechClient> _client;
+    private readonly AppSettings? _settings;
+    private readonly Lock _lock = new();
+    private TextToSpeechClient? _client;
+    private string? _clientKey;
 
     public GoogleSpeechSynthesizer(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        IsConfigured = settings.Speech.HasApiKey;
-        _client = new(() => new TextToSpeechClientBuilder
-        {
-            ApiKey = settings.Speech.ApiKey.Trim(),
-            Settings = ClientSettings,
-            // Plain HTTPS requests: they also work behind proxies that block gRPC.
-            GrpcAdapter = RestGrpcAdapter.Default,
-        }.Build());
+        _settings = settings;
     }
 
     /// <summary>Uses an existing client, for tests.</summary>
     public GoogleSpeechSynthesizer(TextToSpeechClient client)
     {
-        IsConfigured = true;
-        _client = new(client);
+        _client = client;
     }
 
-    public bool IsConfigured { get; }
+    public bool IsConfigured => _settings is null || _settings.Speech.HasApiKey;
+
+    internal static TextToSpeechClient CreateClient(string apiKey) => new TextToSpeechClientBuilder
+    {
+        ApiKey = apiKey.Trim(),
+        Settings = ClientSettings,
+        // Plain HTTPS requests: they also work behind proxies that block gRPC.
+        GrpcAdapter = RestGrpcAdapter.Default,
+    }.Build();
+
+    /// <summary>The client for the current key. The user can change the key while the application runs.</summary>
+    private TextToSpeechClient GetClient()
+    {
+        lock (_lock)
+        {
+            if (_settings is not null && (_client is null || _clientKey != _settings.Speech.ApiKey))
+            {
+                _clientKey = _settings.Speech.ApiKey;
+                _client = CreateClient(_clientKey);
+            }
+
+            return _client!;
+        }
+    }
 
     public async Task<byte[]> SynthesizeAsync(SpeechRequest request, CancellationToken cancellationToken = default)
     {
@@ -58,7 +76,7 @@ public sealed class GoogleSpeechSynthesizer : ISpeechSynthesizer
         SynthesizeSpeechResponse response;
         try
         {
-            response = await _client.Value.SynthesizeSpeechAsync(
+            response = await GetClient().SynthesizeSpeechAsync(
                 new SynthesizeSpeechRequest
                 {
                     Input = new SynthesisInput { Text = request.Text },

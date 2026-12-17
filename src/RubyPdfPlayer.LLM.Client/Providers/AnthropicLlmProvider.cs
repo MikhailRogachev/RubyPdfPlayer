@@ -11,7 +11,8 @@ namespace RubyPdfPlayer.LLM.Client.Providers;
 /// The PDF is sent as a document, and structured output makes the answer follow <see cref="ExerciseResponseSchema"/>.
 /// Server-side fallback stays off: if the model declines, no other model is used instead of the one the user chose.
 /// </summary>
-public sealed class AnthropicLlmProvider : ILlmProvider
+/// <param name="baseUrl">Another address than Anthropic's, for tests.</param>
+public sealed class AnthropicLlmProvider(string? baseUrl = null) : ILlmProvider
 {
     public LlmProvider Provider => LlmProvider.Anthropic;
 
@@ -19,7 +20,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var client = new AnthropicClient { ApiKey = request.ApiKey };
+        using var client = CreateClient(request.ApiKey);
 
         var parameters = new MessageCreateParams
         {
@@ -78,4 +79,32 @@ public sealed class AnthropicLlmProvider : ILlmProvider
 
         return LlmResponse.FromJson(json);
     }
+
+    public async Task CheckAsync(string modelId, string apiKey, CancellationToken cancellationToken = default)
+    {
+        using var client = CreateClient(apiKey);
+        try
+        {
+            await client.Models.Retrieve(modelId, cancellationToken: cancellationToken);
+        }
+        catch (Exception ex) when (ex is AnthropicUnauthorizedException or AnthropicForbiddenException)
+        {
+            throw LlmApiException.KeyRejected("Anthropic", ex);
+        }
+        catch (AnthropicNotFoundException ex)
+        {
+            throw LlmApiException.ModelUnknown("Anthropic", modelId, ex);
+        }
+        catch (AnthropicApiException ex)
+        {
+            throw new LlmApiException($"Anthropic can't check the key now (error {(int)ex.StatusCode}). Try again later.", ex);
+        }
+        catch (Exception ex) when (ex is AnthropicException or HttpRequestException)
+        {
+            throw new LlmApiException("Anthropic can't be reached. Check the internet connection.", ex);
+        }
+    }
+
+    private AnthropicClient CreateClient(string apiKey) =>
+        baseUrl is null ? new() { ApiKey = apiKey } : new() { ApiKey = apiKey, BaseUrl = baseUrl, MaxRetries = 0 };
 }

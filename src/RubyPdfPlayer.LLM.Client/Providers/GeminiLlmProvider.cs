@@ -58,15 +58,7 @@ public sealed class GeminiLlmProvider(
 
     private async Task<LlmResponse> CallAsync(LlmRequest request, CancellationToken cancellationToken)
     {
-        using var client = new Google.GenAI.Client(
-            apiKey: request.ApiKey,
-            httpOptions: new HttpOptions
-            {
-                BaseUrl = baseUrl,
-
-                // Only this class retries, so the number of calls is known.
-                RetryOptions = new HttpRetryOptions { Attempts = 1 },
-            });
+        using var client = CreateClient(request.ApiKey);
 
         var content = new Content
         {
@@ -149,6 +141,42 @@ public sealed class GeminiLlmProvider(
 
         return LlmResponse.FromJson(text.ToString());
     }
+
+    public async Task CheckAsync(string modelId, string apiKey, CancellationToken cancellationToken = default)
+    {
+        using var client = CreateClient(apiKey);
+        try
+        {
+            await client.Models.GetAsync(modelId, cancellationToken: cancellationToken);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            throw LlmApiException.ModelUnknown("Google", modelId, ex);
+        }
+        catch (ApiException ex) when (ex.StatusCode is 400 or 401 or 403)
+        {
+            // Google answers a wrong key with 400.
+            throw LlmApiException.KeyRejected("Google", ex);
+        }
+        catch (ApiException ex)
+        {
+            throw new LlmApiException($"Google can't check the key now (error {ex.StatusCode}). Try again later.", ex);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            throw new LlmApiException("Google can't be reached. Check the internet connection.", ex);
+        }
+    }
+
+    private Google.GenAI.Client CreateClient(string apiKey) => new(
+        apiKey: apiKey,
+        httpOptions: new HttpOptions
+        {
+            BaseUrl = baseUrl,
+
+            // Only this class retries, so the number of calls is known.
+            RetryOptions = new HttpRetryOptions { Attempts = 1 },
+        });
 
     private static TemporaryException ConnectionClosed(TimeSpan elapsed, Exception? exception) => new(
         $"The connection to Gemini was closed after {elapsed.TotalSeconds:0} seconds, before the answer was complete. "

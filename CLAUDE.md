@@ -14,9 +14,12 @@ This project is designed to assist language school students with listening compr
 - It holds the default model, the list of models the user can choose, and one API key per provider
 - The Google Cloud Text-to-Speech key for the audio is in its own section: `speech.apiKey`. `credentials.Google` is only the Gemini key
 - The user chooses the model in the UI. Claude Opus 5.5 is the default and is preselected
-- Models for now: Claude Opus 5.5 (`claude-opus-5-5`, Anthropic) and Gemini 4 Hydrogen (Google). The user fills in the Gemini model ID; never guess it
+- The user changes the default model, the API keys and the Gemini model ID in the settings window. Changes work without a restart: all services share one `AppSettings` instance, so read it when it is needed and never copy its values at the start
+- Models for now: Claude Opus 5.5 (`claude-opus-5-5`, Anthropic) and Gemini 4 Hydrogen (`gemini-4-hydrogen`, Google). Never guess the ID of another model: check it in the documentation of the provider
 - Each model has `maxOutputTokens` (default 32,000): the most tokens it may write, including its thinking. It is a technical limit and doesn't replace the 10,000-character limit
-- API keys are stored as plain text for now (no encryption). Never log or print them
+- API keys are encrypted in the file, as `encrypted:<text>`, with the data protection of Windows (`ISecretProtector`). Only the same Windows user on the same PC can read them. A plain key in the file works too and is encrypted at the next start
+- If the keys can't be decrypted, for example because the file comes from another PC, tell the user to enter them again
+- Never log, print or show a saved API key
 - On first run the file is created with defaults. An existing file is never overwritten when it can't be parsed: report the error instead
 - Tests never touch the real settings file: they use a temporary folder
 

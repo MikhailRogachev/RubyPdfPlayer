@@ -72,6 +72,18 @@ public class GoogleSpeechSynthesizerTests
         Assert.That(new GoogleSpeechSynthesizer(settings).IsConfigured, Is.True);
     }
 
+    [Test]
+    public void IsConfigured_FollowsChangedSettings()
+    {
+        var settings = AppSettings.CreateDefault();
+        var synthesizer = new GoogleSpeechSynthesizer(settings);
+        Assert.That(synthesizer.IsConfigured, Is.False);
+
+        settings.CopyFrom(new AppSettings { Speech = new ProviderCredentials { ApiKey = "new" } });
+
+        Assert.That(synthesizer.IsConfigured, Is.True);
+    }
+
     /// <summary>
     /// Calls the real service, so it never runs in a plain <c>dotnet test</c>. Run it on purpose with
     /// RUBYPDF_SPEECH_API_KEY set: <c>dotnet test --filter "TestCategory=Live"</c>.

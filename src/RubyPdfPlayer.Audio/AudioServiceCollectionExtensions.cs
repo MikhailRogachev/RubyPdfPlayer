@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using RubyPdfPlayer.Audio.Settings;
 using RubyPdfPlayer.Audio.Speech;
 using RubyPdfPlayer.Core.Settings;
@@ -20,6 +21,10 @@ public static class AudioServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ISpeechSynthesizer>(
             provider => new GoogleSpeechSynthesizer(provider.GetRequiredService<AppSettings>()));
+        services.AddSingleton<ISpeechKeyChecker>(provider => new SpeechKeyChecker(
+            GoogleSpeechSynthesizer.CreateClient,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<SpeechKeyChecker>>()));
         services.AddSingleton(_ => new SentenceCache());
         services.AddSingleton<IAudioSettingsStore, JsonAudioSettingsStore>();
         services.AddSingleton<AudioService>();

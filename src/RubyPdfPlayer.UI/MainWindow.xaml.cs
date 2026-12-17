@@ -16,6 +16,8 @@ public partial class MainWindow : Window
         // The user may have unsaved changes in the editor.
         Closing += (_, e) => e.Cancel = !viewModel.CanClose();
 
+        ContentRendered += (_, _) => viewModel.StartCommand.Execute(null);
+
         // Also the first time the window is shown. Finds exercises added or deleted outside the application.
         Activated += (_, _) =>
         {

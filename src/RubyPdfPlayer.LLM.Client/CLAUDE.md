@@ -4,7 +4,7 @@ Turns a PDF into an exercise JSON file for `RubyPdfPlayer.Audio`. Project-wide r
 
 ## Boundaries
 - References only `RubyPdfPlayer.Core`. No UI code (no message boxes, no WPF types) and no audio code
-- `PdfRecognitionService` is the only entry point the UI calls
+- The UI calls only `PdfRecognitionService`, and `ILlmKeyChecker` for the settings window
 - It reports problems and never asks the user anything: the UI shows the message and asks the questions
 
 ## Architecture
@@ -74,6 +74,7 @@ flowchart TD
 - The model returns only language, speakers and segments, following `ExerciseResponseSchema`. The application adds `sourcePdf`, `model` and `createdAt`
 - The prompt is kept in `%USERPROFILE%\.rubypdfplayer\prompt.json`, so it can be edited without rebuilding. On first run it is created from `Prompts/DefaultPrompt.json`; an existing file is never overwritten, so a changed default prompt doesn't reach existing users
 - The caller passes the language the user chose. The prompt gets it through `{Language}` and `{LanguageCode}`; if an edited prompt has no `{Language}`, `PromptTemplate.Render` adds the rule. The model returns `other` when the PDF has no text in that language: the result is `LanguageNotFound`
+- `ILlmKeyChecker` checks a key and a model ID through `ILlmProvider.CheckAsync`. It asks for the details of the model and generates nothing, so it costs nothing
 - Never log or print API keys or PDF contents
 
 ## Adding a provider

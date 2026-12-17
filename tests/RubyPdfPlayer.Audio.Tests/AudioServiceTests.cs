@@ -187,7 +187,7 @@ public class AudioServiceTests
 
         var result = await _service.GenerateAsync(_exercise, _settings);
 
-        AssertFailed(result, AudioStatus.NoApiKey, "settings.json");
+        AssertFailed(result, AudioStatus.NoApiKey, "in the settings");
         Assert.That(_synthesizer.Requests, Is.Empty);
     }
 

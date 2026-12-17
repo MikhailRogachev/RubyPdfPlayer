@@ -28,6 +28,10 @@ public static class LlmClientServiceCollectionExtensions
         services.AddSingleton<ILlmProviderFactory>(provider =>
             new LlmProviderFactory(provider.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance));
         services.AddSingleton<PdfRecognitionService>();
+        services.AddSingleton<ILlmKeyChecker>(provider => new LlmKeyChecker(
+            provider.GetRequiredService<ILlmProviderFactory>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<ILogger<LlmKeyChecker>>() ?? NullLogger<LlmKeyChecker>.Instance));
         return services;
     }
 }
