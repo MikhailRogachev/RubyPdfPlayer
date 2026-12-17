@@ -35,6 +35,7 @@ public class MainViewModelTests
     private FakeProvider _provider = null!;
     private JsonExerciseStore _store = null!;
     private AudioFixture _audio = null!;
+    private FakeRecycleBin _recycleBin = null!;
 
     [SetUp]
     public void SetUp()
@@ -50,6 +51,7 @@ public class MainViewModelTests
         _provider = new FakeProvider();
         _store = new JsonExerciseStore(Path.Combine(_tempDir, "exercises"));
         _audio = new AudioFixture(_tempDir, _store, _dialogs);
+        _recycleBin = new FakeRecycleBin();
     }
 
     [TearDown]
@@ -403,6 +405,245 @@ public class MainViewModelTests
         Assert.That(viewModel.GetTextCommand.CanExecute(null), Is.True);
     }
 
+    [Test]
+    public async Task Text_IsSplitIntoSentences_AndTheCurrentOneIsHighlighted()
+    {
+        var viewModel = await OpenDialogueAsync();
+        Assert.That(viewModel.Lines.Select(l => l.Sentences.Select(s => s.Text)), Is.EqualTo(new[]
+        {
+            new[] { "Guten Tag.", "Wie geht es dir?" },
+            new[] { "Gut." },
+            new[] { "…" },
+        }));
+        Assert.That(viewModel.Lines[2].Sentences[0].Sentence, Is.Null, "there is nothing to play");
+
+        await viewModel.Audio.PlaySentenceCommand.ExecuteAsync(viewModel.Lines[1].Sentences[0]);
+
+        Assert.That(viewModel.Lines.SelectMany(l => l.Sentences).Select(s => s.IsCurrent), Is.EqualTo(new[] { false, false, true, false }));
+    }
+
+    [Test]
+    public async Task Edit_Save_ChangesTheExercise()
+    {
+        var viewModel = await OpenDialogueAsync();
+        viewModel.EditCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsEditing, Is.True);
+            Assert.That(viewModel.Audio.IsOpen, Is.False);
+            Assert.That(viewModel.CanChangeExercise, Is.False);
+            Assert.That(viewModel.RefreshExercisesCommand.CanExecute(null), Is.False);
+            Assert.That(viewModel.DeleteCommand.CanExecute(viewModel.SelectedExercise), Is.False);
+            Assert.That(viewModel.Editor!.People.Select(p => p.Name), Is.EqualTo(new[] { "Anna", "Tom" }));
+        });
+
+        var editor = viewModel.Editor!;
+        editor.People[1].Name = "Tim";
+        editor.Lines[0].Text = "Guten Abend.";
+        editor.Lines[1].Speaker = editor.AllSpeakers[^1];
+        editor.Lines[2].Text = " ";
+        viewModel.SaveEditCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsEditing, Is.False);
+            Assert.That(viewModel.Message, Is.EqualTo("The changes are saved."));
+            Assert.That(viewModel.Lines, Is.EqualTo(new[] { new TextLine("Anna", "Guten Abend."), new TextLine("", "Gut.") }));
+            Assert.That(viewModel.Audio.IsOpen, Is.True);
+            var saved = _store.Load(viewModel.SelectedExercise!.Info.JsonPath);
+            Assert.That(saved.Speakers.Select(s => (s.Id, s.Name)), Is.EqualTo(new[] { ("S1", "Anna"), ("S2", "Tim"), ("N", "Narrator") }));
+        });
+    }
+
+    [Test]
+    public async Task Edit_Gender_GivesAFittingVoice_AndKeepsTheOthers()
+    {
+        var viewModel = await OpenDialogueAsync(Gender.Unknown);
+        viewModel.Audio.Speed = 0.8;
+        var before = viewModel.Audio.Speakers.Select(s => s.Voice!).ToList();
+        var wrong = before[1].Gender == Gender.Male ? Gender.Female : Gender.Male;
+
+        viewModel.EditCommand.Execute(null);
+        viewModel.Editor!.People[1].Gender = wrong;
+        viewModel.SaveEditCommand.Execute(null);
+
+        Assert.That(viewModel.Audio.Speakers[0].Voice, Is.EqualTo(before[0]));
+        Assert.That(viewModel.Audio.Speakers[1].Voice!.Gender, Is.EqualTo(wrong));
+        Assert.That(viewModel.Audio.Speed, Is.EqualTo(0.8));
+    }
+
+    [TestCase("name", "name for every speaker")]
+    [TestCase("empty", "at least one line")]
+    [TestCase("long", "The limit is 10000")]
+    public async Task Edit_NotValid_StaysOpenAndSavesNothing(string problem, string expected)
+    {
+        var viewModel = await OpenDialogueAsync();
+        viewModel.EditCommand.Execute(null);
+        var editor = viewModel.Editor!;
+        switch (problem)
+        {
+            case "name": editor.People[0].Name = " "; break;
+            case "empty": editor.Lines.ToList().ForEach(line => line.Text = ""); break;
+            default: editor.Lines[0].Text = new string('a', 10_001); break;
+        }
+
+        viewModel.SaveEditCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsEditing, Is.True);
+            Assert.That(viewModel.MessageKind, Is.EqualTo(MessageKind.Error));
+            Assert.That(viewModel.Message, Does.Contain(expected));
+            Assert.That(_store.Load(editor.JsonPath).Segments[0].Text, Is.EqualTo("Guten Tag. Wie geht es dir?"));
+        });
+    }
+
+    [Test]
+    public async Task Edit_Cancel_AsksOnlyWhenSomethingChanged()
+    {
+        var viewModel = await OpenDialogueAsync();
+        viewModel.EditCommand.Execute(null);
+        viewModel.CancelEditCommand.Execute(null);
+        Assert.That(viewModel.IsEditing, Is.False);
+        Assert.That(_dialogs.Question, Is.Null);
+
+        viewModel.EditCommand.Execute(null);
+        viewModel.Editor!.Lines[0].Text = "Other";
+        _dialogs.Answer = false;
+        viewModel.CancelEditCommand.Execute(null);
+        Assert.That(viewModel.IsEditing, Is.True, "the user goes on editing");
+        Assert.That(viewModel.CanClose(), Is.False);
+
+        _dialogs.Answer = true;
+        viewModel.CancelEditCommand.Execute(null);
+        Assert.That(viewModel.IsEditing, Is.False);
+        Assert.That(viewModel.Lines[0].Text, Is.EqualTo("Guten Tag. Wie geht es dir?"));
+        Assert.That(viewModel.Audio.IsOpen, Is.True);
+    }
+
+    [Test]
+    public async Task Rename_ChangesOnlyTheNameInTheList_AndKeepsTheTextOpen()
+    {
+        var viewModel = await OpenDialogueAsync();
+        var path = viewModel.SelectedExercise!.Info.JsonPath;
+        var lines = viewModel.Lines;
+        _dialogs.Text = " Begrüßung ";
+
+        await viewModel.RenameCommand.ExecuteAsync(viewModel.SelectedExercise);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_dialogs.OfferedText, Is.EqualTo("Lektion1"));
+            Assert.That(viewModel.Exercises.Select(e => e.Name), Is.EqualTo(new[] { "Begrüßung" }));
+            Assert.That(viewModel.SelectedExercise, Is.EqualTo(viewModel.Exercises[0]));
+            Assert.That(viewModel.SelectedExercise!.Info.JsonPath, Is.EqualTo(path));
+            Assert.That(viewModel.Lines, Is.SameAs(lines));
+            Assert.That(viewModel.Audio.IsOpen, Is.True);
+        });
+
+        _dialogs.Text = "";
+        await viewModel.RenameCommand.ExecuteAsync(viewModel.SelectedExercise);
+        Assert.That(viewModel.SelectedExercise!.Name, Is.EqualTo("Lektion1"), "without a name, the PDF name is back");
+    }
+
+    [Test]
+    public async Task Rename_Cancelled_ChangesNothing()
+    {
+        var viewModel = await OpenDialogueAsync();
+
+        await viewModel.RenameCommand.ExecuteAsync(viewModel.SelectedExercise);
+
+        Assert.That(viewModel.SelectedExercise!.Info.Title, Is.Null);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ShowInFolder_SelectsTheExerciseFile(bool explorerWorks)
+    {
+        var viewModel = await OpenDialogueAsync();
+        var path = viewModel.SelectedExercise!.Info.JsonPath;
+        _audio.Explorer.Works = explorerWorks;
+
+        await viewModel.ShowInFolderCommand.ExecuteAsync(viewModel.SelectedExercise);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_audio.Explorer.Shown, Is.EqualTo(new[] { path }));
+            Assert.That(viewModel.MessageKind == MessageKind.Error, Is.EqualTo(!explorerWorks));
+            Assert.That(viewModel.Audio.IsOpen, Is.True, "the exercise stays open");
+        });
+    }
+
+    [Test]
+    public async Task ShowInFolder_FileIsGone_ShowsErrorAndUpdatesTheList()
+    {
+        var viewModel = await OpenDialogueAsync();
+        File.Delete(viewModel.SelectedExercise!.Info.JsonPath);
+
+        await viewModel.ShowInFolderCommand.ExecuteAsync(viewModel.SelectedExercise);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_audio.Explorer.Shown, Is.Empty);
+            Assert.That(viewModel.Message, Does.Contain("deleted or moved"));
+            Assert.That(viewModel.Exercises, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Delete_MovesExerciseAndChoicesToTheRecycleBin()
+    {
+        var viewModel = await OpenDialogueAsync();
+        viewModel.Audio.Speed = 0.8;
+        _dialogs.Answer = false;
+        await viewModel.DeleteCommand.ExecuteAsync(viewModel.SelectedExercise);
+        Assert.That(_recycleBin.Deleted, Is.Empty, "the user said no");
+
+        _dialogs.Answer = true;
+        await viewModel.DeleteCommand.ExecuteAsync(viewModel.SelectedExercise);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_dialogs.Question, Does.Contain("Lektion1").And.Contain("MP3 file stays"));
+            Assert.That(_recycleBin.Deleted, Is.EqualTo(new[] { "Lektion1.de.json", "Lektion1.de.audio.json" }));
+            Assert.That(viewModel.Exercises, Is.Empty);
+            Assert.That(viewModel.SelectedExercise, Is.Null);
+            Assert.That(viewModel.Lines, Is.Empty);
+            Assert.That(viewModel.Audio.IsOpen, Is.False);
+            Assert.That(viewModel.Message, Does.Contain("Recycle Bin"));
+        });
+    }
+
+    [Test]
+    public async Task Delete_Fails_ShowsErrorAndKeepsTheExercise()
+    {
+        var viewModel = await OpenDialogueAsync();
+        _dialogs.Answer = true;
+        _recycleBin.Error = new IOException("The file is in use.");
+
+        await viewModel.DeleteCommand.ExecuteAsync(viewModel.SelectedExercise);
+
+        Assert.That(viewModel.MessageKind, Is.EqualTo(MessageKind.Error));
+        Assert.That(viewModel.Message, Does.Contain("The file is in use."));
+        Assert.That(viewModel.Exercises, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Opens an exercise with two speakers and a line without words.</summary>
+    private async Task<MainViewModel> OpenDialogueAsync(Gender gender = Gender.Female)
+    {
+        _store.Save(new ExerciseDocument
+        {
+            SourcePdf = "Lektion1.pdf",
+            Language = ExerciseLanguage.De,
+            Speakers = [new Speaker("S1", "Anna", gender), new Speaker("S2", "Tom", gender)],
+            Segments = [new Segment("S1", "Guten Tag. Wie geht es dir?"), new Segment("S2", "Gut."), new Segment("S1", "…")],
+        });
+        var viewModel = CreateViewModel();
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+        viewModel.SelectedExercise = viewModel.Exercises[0];
+        return viewModel;
+    }
+
     private string SaveExercise(string sourcePdf, ExerciseLanguage language, int day) => _store.Save(new ExerciseDocument
     {
         SourcePdf = sourcePdf,
@@ -416,7 +657,7 @@ public class MainViewModelTests
     private MainViewModel CreateViewModel() => new(
         new PdfRecognitionService(
             _settings, new FakeInspector(), new FakePrompts(), new LlmProviderFactory(_provider), _store, TimeProvider.System),
-        _store, _dialogs, _settings, _audio.ViewModel, NullLogger<MainViewModel>.Instance);
+        _store, _audio.Store, _dialogs, _recycleBin, _audio.Explorer, _settings, _audio.ViewModel, NullLogger<MainViewModel>.Instance);
 
     private MainViewModel CreateReadyViewModel()
     {
@@ -434,12 +675,41 @@ public class MainViewModelTests
 
         public string? Question { get; private set; }
 
+        /// <summary>What the user enters, or <c>null</c> to cancel.</summary>
+        public string? Text { get; set; }
+
+        public string? OfferedText { get; private set; }
+
         public string? ChoosePdf() => Pdf;
+
+        public string? AskText(string title, string label, string text)
+        {
+            OfferedText = text;
+            return Text;
+        }
 
         public bool Confirm(string title, string question)
         {
             Question = question;
             return Answer;
+        }
+    }
+
+    private sealed class FakeRecycleBin : IRecycleBin
+    {
+        public List<string> Deleted { get; } = [];
+
+        public Exception? Error { get; set; }
+
+        public void Delete(string path)
+        {
+            if (Error is not null)
+            {
+                throw Error;
+            }
+
+            Deleted.Add(Path.GetFileName(path));
+            File.Delete(path);
         }
     }
 

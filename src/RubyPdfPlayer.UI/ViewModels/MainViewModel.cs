@@ -3,6 +3,8 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using RubyPdfPlayer.Audio;
+using RubyPdfPlayer.Audio.Settings;
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
@@ -13,27 +15,38 @@ namespace RubyPdfPlayer.UI.ViewModels;
 
 /// <summary>
 /// The main window: open a saved exercise, or choose a PDF, a language and a model and get the text.
+/// Saved exercises can be edited, renamed and deleted.
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly PdfRecognitionService _recognition;
     private readonly IExerciseStore _exerciseStore;
+    private readonly IAudioSettingsStore _audioSettingsStore;
     private readonly IDialogService _dialogs;
+    private readonly IRecycleBin _recycleBin;
+    private readonly IFileExplorer _explorer;
     private readonly ILogger<MainViewModel> _logger;
     private readonly HashSet<string> _reportedFiles = [];
     private int _lastRefresh;
+    private bool _keepText;
 
     public MainViewModel(
         PdfRecognitionService recognition,
         IExerciseStore exerciseStore,
+        IAudioSettingsStore audioSettingsStore,
         IDialogService dialogs,
+        IRecycleBin recycleBin,
+        IFileExplorer explorer,
         AppSettings settings,
         AudioViewModel audio,
         ILogger<MainViewModel> logger)
     {
         _recognition = recognition;
         _exerciseStore = exerciseStore;
+        _audioSettingsStore = audioSettingsStore;
         _dialogs = dialogs;
+        _recycleBin = recycleBin;
+        _explorer = explorer;
         _logger = logger;
 
         Audio = audio;
@@ -42,8 +55,11 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(AudioViewModel.IsSaving))
             {
-                OnPropertyChanged(nameof(CanChangeExercise));
-                GetTextCommand.NotifyCanExecuteChanged();
+                UpdateCommands();
+            }
+            else if (e.PropertyName == nameof(AudioViewModel.CurrentSentence))
+            {
+                HighlightSentence();
             }
         };
 
@@ -66,7 +82,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The exercise whose text is shown. Selecting one opens it, without the PDF or a model.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasExercise))]
+    [NotifyCanExecuteChangedFor(nameof(EditCommand))]
     public partial ExerciseOption? SelectedExercise { get; set; }
+
+    public bool HasExercise => SelectedExercise is not null;
 
     public IReadOnlyList<LanguageOption> Languages { get; }
 
@@ -90,15 +110,23 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyPropertyChangedFor(nameof(CanChangeExercise))]
-    [NotifyCanExecuteChangedFor(nameof(RefreshExercisesCommand))]
     public partial bool IsBusy { get; private set; }
 
     /// <summary>While the model works, only Cancel can be used.</summary>
     public bool IsIdle => !IsBusy;
 
-    /// <summary>Opening another exercise would stop saving the audio file, so it has to wait.</summary>
-    public bool CanChangeExercise => IsIdle && !Audio.IsSaving;
+    /// <summary>Opening another exercise would stop saving the audio file or lose the changes in the editor, so it has to wait.</summary>
+    public bool CanChangeExercise => IsIdle && !Audio.IsSaving && !IsEditing;
+
+    /// <summary>The changes of the user to the open exercise, or <c>null</c> when it is only shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditing))]
+    [NotifyPropertyChangedFor(nameof(IsReading))]
+    public partial ExerciseEditor? Editor { get; private set; }
+
+    public bool IsEditing => Editor is not null;
+
+    public bool IsReading => !IsEditing;
 
     [ObservableProperty]
     public partial IReadOnlyList<TextLine> Lines { get; private set; } = [];
@@ -109,8 +137,28 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial MessageKind MessageKind { get; private set; }
 
+    partial void OnIsBusyChanged(bool value) => UpdateCommands();
+
+    partial void OnEditorChanged(ExerciseEditor? value) => UpdateCommands();
+
+    /// <summary>Most of the window is locked while a text is fetched, edited, or saved as audio.</summary>
+    private void UpdateCommands()
+    {
+        OnPropertyChanged(nameof(CanChangeExercise));
+        GetTextCommand.NotifyCanExecuteChanged();
+        RefreshExercisesCommand.NotifyCanExecuteChanged();
+        EditCommand.NotifyCanExecuteChanged();
+        RenameCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
+    }
+
     partial void OnSelectedExerciseChanged(ExerciseOption? value)
     {
+        if (_keepText)
+        {
+            return;
+        }
+
         if (value is null)
         {
             ClearResult();
@@ -127,7 +175,9 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedLanguageChanged(LanguageOption? value) => CloseExercise();
 
     /// <summary>Reads the exercises folder again. The window calls it whenever the user comes back to it.</summary>
-    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private bool CanRefresh => IsIdle && !IsEditing;
+
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
     private async Task RefreshExercisesAsync()
     {
         var refresh = ++_lastRefresh;
@@ -160,11 +210,27 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Changes only what is different, so the selection and the scroll position stay.</summary>
     private void Update(List<ExerciseOption> options)
     {
-        if (SelectedExercise is { } selected && !options.Contains(selected))
+        var selected = SelectedExercise is { } old ? options.Find(old.HasSameText) : null;
+        if (selected is null)
         {
             SelectedExercise = null;
         }
 
+        // A new name replaces the entry in the list. The text stays open and the audio goes on.
+        _keepText = true;
+        try
+        {
+            UpdateList(options);
+            SelectedExercise = selected;
+        }
+        finally
+        {
+            _keepText = false;
+        }
+    }
+
+    private void UpdateList(List<ExerciseOption> options)
+    {
         foreach (var removed in Exercises.Except(options).ToList())
         {
             Exercises.Remove(removed);
@@ -179,6 +245,148 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private bool CanEdit => CanChangeExercise && SelectedExercise is not null;
+
+    /// <summary>Opens the editor for the open exercise. The audio stops.</summary>
+    [RelayCommand(CanExecute = nameof(CanEdit))]
+    private void Edit()
+    {
+        var path = SelectedExercise!.Info.JsonPath;
+        if (Load(path) is { } exercise)
+        {
+            Audio.Close();
+            Show(MessageKind.Info, string.Empty);
+            Editor = new ExerciseEditor(path, exercise);
+        }
+    }
+
+    [RelayCommand]
+    private void SaveEdit()
+    {
+        if (Editor is not { } editor)
+        {
+            return;
+        }
+
+        if (editor.Build(out var error) is not { } exercise)
+        {
+            Show(MessageKind.Error, error);
+            return;
+        }
+
+        try
+        {
+            _exerciseStore.Update(editor.JsonPath, exercise);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The changes to {Path} can't be saved", editor.JsonPath);
+            Show(MessageKind.Error, $"The changes can't be saved: {ex.Message}");
+            return;
+        }
+
+        _audioSettingsStore.ForgetUnfittingVoices(exercise, editor.SpeakersWithNewGender);
+        Editor = null;
+        ShowExercise(editor.JsonPath, "The changes are saved.");
+    }
+
+    [RelayCommand]
+    private void CancelEdit()
+    {
+        if (Editor is { } editor && CanClose())
+        {
+            Editor = null;
+            ShowExercise(editor.JsonPath, string.Empty);
+        }
+    }
+
+    /// <summary>Asks before changes in the editor are lost. The window calls it too, before it closes.</summary>
+    public bool CanClose() => Editor is not { HasChanges: true }
+        || _dialogs.Confirm("Discard your changes?", "Your changes to the text are not saved. Discard them?");
+
+    /// <summary>Changes only the name in the list. The files keep the name of the PDF, so the PDF is still recognized.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeExercise))]
+    private async Task RenameAsync(ExerciseOption? option)
+    {
+        if (option is null || _dialogs.AskText("Rename exercise", "_Name in the list", option.Name) is not { } name)
+        {
+            return;
+        }
+
+        name = name.Trim();
+        var title = name.Length == 0 || name == option.PdfName ? null : name;
+        if (title == option.Info.Title || Load(option.Info.JsonPath) is not { } exercise)
+        {
+            return;
+        }
+
+        try
+        {
+            exercise.Title = title;
+            _exerciseStore.Update(option.Info.JsonPath, exercise);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "{Path} can't be renamed", option.Info.JsonPath);
+            Show(MessageKind.Error, $"The new name can't be saved: {ex.Message}");
+            return;
+        }
+
+        await RefreshExercisesAsync();
+    }
+
+    /// <summary>Opens the exercises folder with the file of the exercise selected.</summary>
+    [RelayCommand]
+    private async Task ShowInFolderAsync(ExerciseOption? option)
+    {
+        if (option is null)
+        {
+            return;
+        }
+
+        var path = option.Info.JsonPath;
+        if (!File.Exists(path))
+        {
+            // Deleted or moved outside the application: the list is out of date.
+            await RefreshExercisesAsync();
+            Show(MessageKind.Error, $"The file of \"{option.Name}\" was deleted or moved.");
+        }
+        else if (!_explorer.ShowFile(path))
+        {
+            Show(MessageKind.Error, $"The folder can't be opened. The file is {path}");
+        }
+    }
+
+    /// <summary>Moves the exercise and its audio choices to the Recycle Bin. The MP3 file stays.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeExercise))]
+    private async Task DeleteAsync(ExerciseOption? option)
+    {
+        if (option is null || !_dialogs.Confirm("Delete the exercise?",
+            $"Move \"{option.Name}\" ({option.Info.Language.ToDisplayName()}) to the Recycle Bin? A saved MP3 file stays in its folder."))
+        {
+            return;
+        }
+
+        if (option == SelectedExercise)
+        {
+            SelectedExercise = null;
+        }
+
+        try
+        {
+            _recycleBin.Delete(option.Info.JsonPath);
+            _recycleBin.Delete(_audioSettingsStore.GetPath(option.Info.SourcePdf, option.Info.Language));
+            Show(MessageKind.Success, $"\"{option.Name}\" is in the Recycle Bin.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "{Path} can't be deleted", option.Info.JsonPath);
+            Show(MessageKind.Error, $"The exercise can't be deleted: {ex.Message}");
+        }
+
+        await RefreshExercisesAsync();
+    }
+
     [RelayCommand]
     private void ChooseFile()
     {
@@ -188,7 +396,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private bool CanGetText() => !Audio.IsSaving && PdfPath is not null && SelectedLanguage is not null && SelectedModel is { IsAvailable: true };
+    private bool CanGetText() =>
+        !Audio.IsSaving && !IsEditing && PdfPath is not null && SelectedLanguage is not null && SelectedModel is { IsAvailable: true };
 
     [RelayCommand(CanExecute = nameof(CanGetText), IncludeCancelCommand = true)]
     private async Task GetTextAsync(CancellationToken cancellationToken)
@@ -260,25 +469,50 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ShowExercise(string jsonPath, string message)
     {
-        try
-        {
-            var exercise = _exerciseStore.Load(jsonPath);
-            var names = exercise.Speakers
-                .Where(speaker => !speaker.IsNarrator)
-                .DistinctBy(speaker => speaker.Id)
-                .ToDictionary(speaker => speaker.Id, speaker => speaker.Name);
-
-            Lines = [.. exercise.Segments.Select(segment =>
-                new TextLine(names.GetValueOrDefault(segment.Speaker, string.Empty), segment.Text))];
-            Show(MessageKind.Success, message);
-            Audio.Open(exercise);
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        if (Load(jsonPath) is not { } exercise)
         {
             Lines = [];
             Audio.Close();
+            return;
+        }
+
+        var names = exercise.Speakers
+            .Where(speaker => !speaker.IsNarrator)
+            .DistinctBy(speaker => speaker.Id)
+            .ToDictionary(speaker => speaker.Id, speaker => speaker.Name);
+        var sentences = AudioService.GetSentences(exercise).ToLookup(sentence => sentence.SegmentIndex);
+
+        Lines = [.. exercise.Segments.Select((segment, index) =>
+            new TextLine(names.GetValueOrDefault(segment.Speaker, string.Empty), segment.Text)
+            {
+                Sentences = sentences.Contains(index)
+                    ? [.. sentences[index].Select(sentence => new TextSentence(sentence, sentence.Text))]
+                    : [new TextSentence(null, segment.Text)],
+            })];
+        Show(MessageKind.Success, message);
+        Audio.Open(exercise);
+    }
+
+    /// <summary>Loads an exercise. A failure is logged and shown, and returns <c>null</c>.</summary>
+    private ExerciseDocument? Load(string jsonPath)
+    {
+        try
+        {
+            return _exerciseStore.Load(jsonPath);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
             _logger.LogError(ex, "The exercise file {Path} can't be opened", jsonPath);
             Show(MessageKind.Error, $"The saved text can't be opened. File: {jsonPath}");
+            return null;
+        }
+    }
+
+    private void HighlightSentence()
+    {
+        foreach (var sentence in Lines.SelectMany(line => line.Sentences))
+        {
+            sentence.IsCurrent = sentence.Sentence is { } current && current.Index == Audio.CurrentSentence;
         }
     }
 

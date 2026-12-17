@@ -1,4 +1,5 @@
 using System.IO;
+using RubyPdfPlayer.Audio;
 using RubyPdfPlayer.Audio.Speech;
 using RubyPdfPlayer.Audio.Voices;
 using RubyPdfPlayer.Core.Exercises;
@@ -112,12 +113,126 @@ public class AudioViewModelTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_audio.Player.Played, Is.EqualTo(new[] { $"{anna}: Guten Tag.|{anna}: Wie geht es dir?|{tom}: Gut.|" }));
+            Assert.That(_audio.Player.Played, Is.EqualTo(new[] { $"{anna}: Guten Tag.|", $"{anna}: Wie geht es dir?|", $"{tom}: Gut.|" }));
             Assert.That(_audio.Writer.Written, Is.Empty);
             Assert.That(_viewModel.IsWorking, Is.False);
             Assert.That(_audio.LastMessage, Is.EqualTo((MessageKind.Info, string.Empty)));
         });
     }
+
+    [Test]
+    public async Task Listen_HighlightsTheSentenceThatIsPlayed()
+    {
+        _viewModel.Open(_exercise);
+        var highlighted = new List<int?>();
+        var messages = new List<string>();
+        _audio.Player.Playing = _ =>
+        {
+            highlighted.Add(_viewModel.CurrentSentence);
+            messages.Add(_audio.LastMessage.Text);
+        };
+
+        await _viewModel.ListenCommand.ExecuteAsync(null).WaitAsync(Limit);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(highlighted, Is.EqualTo(new int?[] { 1, 2, 3 }), "0 is the narrator, who is left out");
+            Assert.That(messages, Is.EqualTo(new[] { "Sentence 1 of 3.", "Sentence 2 of 3.", "Sentence 3 of 3." }));
+            Assert.That(_audio.Player.Silences, Is.EqualTo(new[] { 3, 3, 3 }));
+            Assert.That(_viewModel.CurrentSentence, Is.Null, "the next time starts from the beginning");
+            Assert.That(_viewModel.IsListening, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Listen_Repeats_ReadsEverySentenceAgain()
+    {
+        _viewModel.Open(_exercise);
+        _viewModel.Repeats = 2;
+
+        await _viewModel.ListenCommand.ExecuteAsync(null).WaitAsync(Limit);
+
+        Assert.That(_audio.Player.Played.Select(TextOf), Is.EqualTo(
+            new[] { "Guten Tag.", "Guten Tag.", "Wie geht es dir?", "Wie geht es dir?", "Gut.", "Gut." }));
+        Assert.That(_audio.Synthesizer.Requests, Has.Count.EqualTo(3), "a repeat needs no new sentence");
+    }
+
+    [Test]
+    public async Task Listen_ChangedChoices_AreUsedFromTheNextSentence()
+    {
+        _viewModel.Open(_exercise);
+        _audio.Player.Playing = played =>
+        {
+            if (_audio.Player.Played.Count == 1)
+            {
+                _viewModel.Speed = 0.7;
+                _viewModel.SecondsBetweenSentences = 8;
+                _viewModel.Speakers[0].Voice = VoiceCatalog.All.Single(v => v.Name == "Zephyr");
+            }
+        };
+
+        await _viewModel.ListenCommand.ExecuteAsync(null).WaitAsync(Limit);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_audio.Player.Played[1], Is.EqualTo("Zephyr: Wie geht es dir?|"));
+            Assert.That(_audio.Player.Silences, Is.EqualTo(new[] { 8, 8, 8 }));
+            Assert.That(_audio.Synthesizer.Requests.Skip(3).Select(r => r.Speed), Is.EqualTo(new[] { 0.7, 0.7 }));
+        });
+    }
+
+    [Test]
+    public async Task Pause_WaitsAndContinues()
+    {
+        _audio.Player.PlaysUntilStopped = true;
+        _viewModel.Open(_exercise);
+        var listening = _viewModel.ListenCommand.ExecuteAsync(null);
+        await _audio.Player.Started.WaitAsync(Limit);
+        Assert.That(_viewModel.PauseText, Is.EqualTo("_Pause"));
+
+        _viewModel.PauseCommand.Execute(null);
+        Assert.That((_viewModel.IsPaused, _audio.Player.IsPaused, _viewModel.PauseText), Is.EqualTo((true, true, "_Continue")));
+        Assert.That(_viewModel.CurrentSentence, Is.EqualTo(1));
+
+        _viewModel.PauseCommand.Execute(null);
+        Assert.That((_viewModel.IsPaused, _audio.Player.IsPaused), Is.EqualTo((false, false)));
+
+        _viewModel.PauseCommand.Execute(null);
+        _viewModel.StopCommand.Execute(null);
+        await listening.WaitAsync(Limit);
+        Assert.That(_viewModel.IsPaused, Is.False);
+
+        _audio.Player.PlaysUntilStopped = false;
+        await _viewModel.ListenCommand.ExecuteAsync(null).WaitAsync(Limit);
+        Assert.That(_audio.Player.IsPaused, Is.False, "a new start is never paused");
+    }
+
+    [Test]
+    public async Task ClickASentence_PlaysOnlyThisOne_AndListenStartsFromIt()
+    {
+        _viewModel.Open(_exercise);
+        var sentence = AudioService.GetSentences(_exercise)[2];
+
+        await _viewModel.PlaySentenceCommand.ExecuteAsync(new TextSentence(sentence, sentence.Text)).WaitAsync(Limit);
+        Assert.That(_audio.Player.Played.Select(TextOf), Is.EqualTo(new[] { "Wie geht es dir?" }));
+        Assert.That(_viewModel.CurrentSentence, Is.EqualTo(2), "it stays highlighted");
+
+        await _viewModel.ListenCommand.ExecuteAsync(null).WaitAsync(Limit);
+        Assert.That(_audio.Player.Played.Skip(1).Select(TextOf), Is.EqualTo(new[] { "Wie geht es dir?", "Gut." }));
+    }
+
+    [Test]
+    public async Task ClickTheNarrator_PlaysIt_EvenIfNotIncluded()
+    {
+        _viewModel.Open(_exercise);
+        var sentence = AudioService.GetSentences(_exercise)[0];
+
+        await _viewModel.PlaySentenceCommand.ExecuteAsync(new TextSentence(sentence, sentence.Text)).WaitAsync(Limit);
+
+        Assert.That(_audio.Player.Played.Select(TextOf), Is.EqualTo(new[] { "Im Café" }));
+    }
+
+    private static string TextOf(string played) => played[(played.IndexOf(' ') + 1)..].TrimEnd('|');
 
     [Test]
     public async Task Stop_StopsTheSound()
@@ -221,6 +336,42 @@ public class AudioViewModelTests
 
         Assert.That(_audio.Writer.Written, Is.Empty);
         Assert.That(_viewModel.PlaySampleCommand.CanExecute(_viewModel.Speakers[0]), Is.True);
+    }
+
+    [Test]
+    public async Task ShowInFolder_IsOfferedOnlyWhenThereIsAFile()
+    {
+        _viewModel.Open(_exercise);
+        Assert.That(_viewModel.HasAudioFile, Is.False);
+
+        await _viewModel.SaveAudioCommand.ExecuteAsync(null).WaitAsync(Limit);
+        Assert.That(_viewModel.HasAudioFile, Is.True, "after saving");
+
+        // The fake writer creates no file, as if the user had deleted it.
+        _viewModel.ShowAudioFileCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_audio.Explorer.Shown, Is.Empty);
+            Assert.That(_audio.LastMessage.Text, Does.Contain("deleted or moved"));
+            Assert.That(_viewModel.HasAudioFile, Is.False);
+        });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ShowInFolder_FileExists_SelectsIt(bool explorerWorks)
+    {
+        var path = Path.Combine(_audio.Folder, "Lektion5.de.mp3");
+        Directory.CreateDirectory(_audio.Folder);
+        File.WriteAllText(path, "mp3");
+        _audio.Explorer.Works = explorerWorks;
+        _viewModel.Open(_exercise);
+        Assert.That(_viewModel.HasAudioFile, Is.True);
+
+        _viewModel.ShowAudioFileCommand.Execute(null);
+
+        Assert.That(_audio.Explorer.Shown, Is.EqualTo(new[] { path }));
+        Assert.That(_audio.LastMessage.Text is { } text && text.Contains(path), Is.EqualTo(!explorerWorks));
     }
 
     [Test]

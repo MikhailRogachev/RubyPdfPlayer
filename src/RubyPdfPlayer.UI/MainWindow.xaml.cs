@@ -13,6 +13,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = viewModel;
 
+        // The user may have unsaved changes in the editor.
+        Closing += (_, e) => e.Cancel = !viewModel.CanClose();
+
         // Also the first time the window is shown. Finds exercises added or deleted outside the application.
         Activated += (_, _) =>
         {

@@ -11,6 +11,12 @@ public interface IAudioPlayer
     /// <exception cref="AudioOutputException">Windows can't play the sound.</exception>
     /// <exception cref="OperationCanceledException">The sound was stopped.</exception>
     Task PlayAsync(byte[] samples, CancellationToken cancellationToken);
+
+    /// <summary>Pauses the sound. A sound that starts later waits too, until <see cref="Resume"/>.</summary>
+    void Pause();
+
+    /// <summary>Continues after <see cref="Pause"/>.</summary>
+    void Resume();
 }
 
 /// <summary>Creates MP3 files.</summary>

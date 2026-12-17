@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using RubyPdfPlayer.Audio.Sentences;
 using RubyPdfPlayer.Audio.Settings;
 using RubyPdfPlayer.Audio.Sound;
 using RubyPdfPlayer.Audio.Speech;
@@ -58,6 +59,57 @@ public class AudioServiceTests
         var result = await _service.GenerateAsync(_exercise, _settings);
 
         Assert.That(result.Duration.TotalSeconds, Is.EqualTo(6).Within(0.1));
+    }
+
+    [Test]
+    public async Task Generate_Repeats_ReadsEverySentenceAgainWithAPause()
+    {
+        _settings.Repeats = 2;
+        _settings.SecondsBetweenSentences = 1;
+
+        var result = await _service.GenerateAsync(_exercise, _settings);
+
+        Assert.That(result.Duration.TotalSeconds, Is.EqualTo(6).Within(0.1));
+        Assert.That(_synthesizer.Requests, Has.Count.EqualTo(3));
+    }
+
+    [Test]
+    public async Task Generate_LongerThanTheLimit_IsTooLong()
+    {
+        _settings.Repeats = 5;
+        _settings.SecondsBetweenSentences = 20;
+        _exercise.Segments = [.. Enumerable.Repeat(new Segment("S1", "Ja."), 80)];
+
+        var result = await _service.GenerateAsync(_exercise, _settings);
+
+        Assert.That(result.Status, Is.EqualTo(AudioStatus.TooLong));
+        Assert.That(result.Message, Does.Contain("2 hours"));
+    }
+
+    [Test]
+    public async Task Prepare_ThenOneSentence_ComesFromTheCache()
+    {
+        _settings.SecondsBetweenSentences = 5;
+        var prepared = await _service.PrepareAsync(_exercise, _settings);
+        Assert.That((prepared.Status, prepared.Samples), Is.EqualTo((AudioStatus.Success, (byte[]?)null)));
+
+        var sentences = AudioService.GetSentences(_exercise);
+        var result = await _service.GenerateSentenceAsync(_exercise, _settings, sentences[2]);
+
+        Assert.That(Spoken(result), Is.EqualTo("Orus: Wie geht es dir?|"));
+        Assert.That(_synthesizer.Requests, Has.Count.EqualTo(3));
+    }
+
+    [Test]
+    public void GetSentences_KnowTheirPlace()
+    {
+        Assert.That(AudioService.GetSentences(_exercise), Is.EqualTo(new ExerciseSentence[]
+        {
+            new(0, 0, "N", "Im Café"),
+            new(1, 1, "S1", "Guten Tag."),
+            new(2, 1, "S1", "Wie geht es dir?"),
+            new(3, 2, "S2", "Sehr gut!"),
+        }));
     }
 
     [Test]

@@ -11,6 +11,10 @@ public sealed class ExerciseDocument
     /// <summary>The PDF file name the exercise was made from, e.g. <c>Lektion5.pdf</c>.</summary>
     public string SourcePdf { get; set; } = string.Empty;
 
+    /// <summary>The name the user gave the exercise, or <c>null</c>: then the list shows the name of the PDF. File names never change.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; set; }
+
     /// <summary>The model id that recognized the text, e.g. <c>claude-opus-5-5</c>.</summary>
     public string Model { get; set; } = string.Empty;
 

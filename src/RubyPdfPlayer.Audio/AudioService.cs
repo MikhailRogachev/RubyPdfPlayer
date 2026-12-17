@@ -27,7 +27,24 @@ public sealed class AudioService(
 
     private const int ParallelSentences = 4;
 
-    /// <summary>Generates the whole audio, for listening and for the final file.</summary>
+    /// <summary>A longer final file is refused: it would need too much memory, and nobody could practice with it.</summary>
+    public static readonly TimeSpan MaxDuration = TimeSpan.FromHours(2);
+
+    /// <summary>All sentences of the exercise in reading order, including those of the narrator.</summary>
+    public static IReadOnlyList<ExerciseSentence> GetSentences(ExerciseDocument exercise)
+    {
+        ArgumentNullException.ThrowIfNull(exercise);
+
+        return
+        [
+            .. exercise.Segments
+                .SelectMany((segment, index) => SentenceSplitter.Split(segment.Text, exercise.Language)
+                    .Select(text => (SegmentIndex: index, segment.Speaker, Text: text)))
+                .Select((sentence, index) => new ExerciseSentence(index, sentence.SegmentIndex, sentence.Speaker, sentence.Text)),
+        ];
+    }
+
+    /// <summary>Generates the whole audio for the final file: every sentence as often as the user wants, with silence.</summary>
     public Task<AudioResult> GenerateAsync(
         ExerciseDocument exercise, AudioSettings settings, IProgress<AudioProgress>? progress = null,
         CancellationToken cancellationToken = default)
@@ -35,8 +52,33 @@ public sealed class AudioService(
         ArgumentNullException.ThrowIfNull(exercise);
         ArgumentNullException.ThrowIfNull(settings);
 
-        return RunAsync(exercise, settings, settings.SecondsBetweenSentences, progress,
-            requests => requests.Where(r => settings.IncludeNarrator || r.SpeakerId != Speaker.NarratorId), cancellationToken);
+        return RunAsync(exercise, settings, progress, sentence => settings.IncludeNarrator || !sentence.IsNarrator,
+            sounds => Compose(sounds, settings), cancellationToken);
+    }
+
+    /// <summary>
+    /// Generates all sentences without joining them. After this, <see cref="GenerateSentenceAsync"/> returns each of them at once.
+    /// </summary>
+    public Task<AudioResult> PrepareAsync(
+        ExerciseDocument exercise, AudioSettings settings, IProgress<AudioProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exercise);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return RunAsync(exercise, settings, progress, sentence => settings.IncludeNarrator || !sentence.IsNarrator,
+            sounds => new AudioResult(AudioStatus.Success, $"{sounds.Count} sentence(s) are ready."), cancellationToken);
+    }
+
+    /// <summary>Generates one sentence, once and without silence.</summary>
+    public Task<AudioResult> GenerateSentenceAsync(
+        ExerciseDocument exercise, AudioSettings settings, ExerciseSentence sentence, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exercise);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(sentence);
+
+        return RunAsync(exercise, settings, null, other => other.Index == sentence.Index, ComposeOne, cancellationToken);
     }
 
     /// <summary>Generates the first sentence of one speaker, so the user can hear the voice.</summary>
@@ -46,13 +88,32 @@ public sealed class AudioService(
         ArgumentNullException.ThrowIfNull(exercise);
         ArgumentNullException.ThrowIfNull(settings);
 
-        return RunAsync(exercise, settings, 0, null,
-            requests => requests.Where(r => r.SpeakerId == speakerId).Take(1), cancellationToken);
+        var first = GetSentences(exercise).FirstOrDefault(sentence => sentence.SpeakerId == speakerId);
+        return RunAsync(exercise, settings, null, sentence => sentence == first, ComposeOne, cancellationToken);
+    }
+
+    private static AudioResult ComposeOne(IReadOnlyList<byte[]> sounds) =>
+        new(AudioStatus.Success, "The sentence is ready.", sounds[0]);
+
+    private AudioResult Compose(IReadOnlyList<byte[]> sounds, AudioSettings settings)
+    {
+        var seconds = settings.Repeats * sounds.Sum(
+            sound => ((double)sound.Length / PcmFormat.BytesPerSecond) + settings.SecondsBetweenSentences);
+        if (seconds > MaxDuration.TotalSeconds)
+        {
+            return Fail(AudioStatus.TooLong,
+                $"The audio would be {seconds / 3600:0.0} hours long. The limit is {MaxDuration.TotalHours:0} hours. "
+                + "Repeat the sentences less often or choose less time between them.");
+        }
+
+        return new AudioResult(AudioStatus.Success, $"The audio is ready: {sounds.Count} sentence(s).",
+            AudioComposer.Compose(
+                [.. sounds.SelectMany(sound => Enumerable.Repeat(sound, settings.Repeats))], settings.SecondsBetweenSentences));
     }
 
     private async Task<AudioResult> RunAsync(
-        ExerciseDocument exercise, AudioSettings settings, int secondsBetweenSentences, IProgress<AudioProgress>? progress,
-        Func<IEnumerable<(string SpeakerId, SpeechRequest Request)>, IEnumerable<(string SpeakerId, SpeechRequest Request)>> select,
+        ExerciseDocument exercise, AudioSettings settings, IProgress<AudioProgress>? progress,
+        Func<ExerciseSentence, bool> isIncluded, Func<IReadOnlyList<byte[]>, AudioResult> compose,
         CancellationToken cancellationToken)
     {
         if (!synthesizer.IsConfigured)
@@ -71,11 +132,10 @@ public sealed class AudioService(
             return Fail(AudioStatus.TooManySpeakers, ex.Message);
         }
 
-        var sentences = select(
-            from segment in exercise.Segments
-            from text in SentenceSplitter.Split(segment.Text, exercise.Language)
-            select (segment.Speaker, new SpeechRequest(text, exercise.Language, voices[segment.Speaker], Math.Round(settings.Speed, 2))))
-            .Select(sentence => sentence.Request)
+        var sentences = GetSentences(exercise)
+            .Where(isIncluded)
+            .Select(sentence => new SpeechRequest(
+                sentence.Text, exercise.Language, voices[sentence.SpeakerId], Math.Round(settings.Speed, 2)))
             .ToList();
         if (sentences.Count == 0)
         {
@@ -85,8 +145,7 @@ public sealed class AudioService(
         try
         {
             var sounds = await SpeakAsync(sentences, progress, cancellationToken).ConfigureAwait(false);
-            return new AudioResult(AudioStatus.Success, $"The audio is ready: {sentences.Count} sentence(s).",
-                AudioComposer.Compose([.. sentences.Select(sentence => sounds[sentence])], secondsBetweenSentences));
+            return compose([.. sentences.Select(sentence => sounds[sentence])]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

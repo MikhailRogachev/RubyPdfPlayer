@@ -286,6 +286,19 @@ public class PdfRecognitionServiceTests
     }
 
     [Test]
+    public async Task ExistingExercise_WithOverwrite_KeepsTheNameOfTheUser()
+    {
+        await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De);
+        var saved = _exerciseStore.Load(ExpectedJsonPath);
+        saved.Title = "Mein Text";
+        _exerciseStore.Update(ExpectedJsonPath, saved);
+
+        await CreateService().ProcessAsync(_pdfPath, ExerciseLanguage.De, overwrite: true);
+
+        Assert.That(_exerciseStore.Load(ExpectedJsonPath).Title, Is.EqualTo("Mein Text"));
+    }
+
+    [Test]
     public async Task InvalidPromptFile_IsPromptError()
     {
         _promptStore.Error = new PromptException("The prompt file is not valid.", @"C:\x\prompt.json");

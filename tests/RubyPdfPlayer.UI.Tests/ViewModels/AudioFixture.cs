@@ -2,6 +2,7 @@ using System.IO;
 using Microsoft.Extensions.Logging.Abstractions;
 using RubyPdfPlayer.Audio;
 using RubyPdfPlayer.Audio.Settings;
+using RubyPdfPlayer.Audio.Sound;
 using RubyPdfPlayer.Audio.Speech;
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.UI.Services;
@@ -18,7 +19,7 @@ internal sealed class AudioFixture
         Store = new JsonAudioSettingsStore(exerciseStore, NullLogger<JsonAudioSettingsStore>.Instance);
         ViewModel = new AudioViewModel(
             new AudioService(Synthesizer, new SentenceCache(), TimeProvider.System, NullLogger<AudioService>.Instance),
-            Store, Player, Writer, dialogs, new AudioFolder(Folder), NullLogger<AudioViewModel>.Instance);
+            Store, Player, Writer, dialogs, Explorer, new AudioFolder(Folder), NullLogger<AudioViewModel>.Instance);
         ViewModel.MessageChanged += (kind, message) => LastMessage = (kind, message);
     }
 
@@ -33,6 +34,8 @@ internal sealed class AudioFixture
     public FakePlayer Player { get; } = new();
 
     public FakeWriter Writer { get; } = new();
+
+    public FakeExplorer Explorer { get; } = new();
 
     public (MessageKind Kind, string Text) LastMessage { get; private set; }
 
@@ -66,14 +69,33 @@ internal sealed class AudioFixture
 
         public bool PlaysUntilStopped { get; set; }
 
+        public bool IsPaused { get; private set; }
+
+        /// <summary>Called with every sound that isn't silence, before it ends.</summary>
+        public Action<string>? Playing { get; set; }
+
+        /// <summary>The seconds of silence that were played.</summary>
+        public List<int> Silences { get; } = [];
+
+        public void Pause() => IsPaused = true;
+
+        public void Resume() => IsPaused = false;
+
         public Exception? Error { get; set; }
 
         public SemaphoreSlim Started { get; } = new(0);
 
         public async Task PlayAsync(byte[] samples, CancellationToken cancellationToken)
         {
+            if (samples.All(sample => sample == 0))
+            {
+                Silences.Add(samples.Length / PcmFormat.BytesPerSecond);
+                return;
+            }
+
             Played.Add(System.Text.Encoding.Unicode.GetString(samples).Replace("\0", string.Empty));
             Started.Release();
+            Playing?.Invoke(Played[^1]);
             if (Error is not null)
             {
                 throw Error;
@@ -90,6 +112,19 @@ internal sealed class AudioFixture
                     Stopped++;
                 }
             }
+        }
+    }
+
+    public sealed class FakeExplorer : IFileExplorer
+    {
+        public List<string> Shown { get; } = [];
+
+        public bool Works { get; set; } = true;
+
+        public bool ShowFile(string path)
+        {
+            Shown.Add(path);
+            return Works;
         }
     }
 

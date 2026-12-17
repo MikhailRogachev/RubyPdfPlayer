@@ -16,8 +16,10 @@ public sealed class JsonAudioSettingsStore(IExerciseStore exerciseStore, ILogger
         WriteIndented = true,
     };
 
-    public string GetPath(ExerciseDocument exercise) =>
-        Path.ChangeExtension(exerciseStore.GetPath(exercise.SourcePdf, exercise.Language), ".audio.json");
+    public string GetPath(ExerciseDocument exercise) => GetPath(exercise.SourcePdf, exercise.Language);
+
+    public string GetPath(string sourcePdf, ExerciseLanguage language) =>
+        Path.ChangeExtension(exerciseStore.GetPath(sourcePdf, language), ".audio.json");
 
     public AudioSettings Load(ExerciseDocument exercise)
     {
@@ -48,6 +50,30 @@ public sealed class JsonAudioSettingsStore(IExerciseStore exerciseStore, ILogger
             logger.LogError(ex, "The audio settings {Path} can't be saved", path);
             return false;
         }
+    }
+
+    public bool ForgetUnfittingVoices(ExerciseDocument exercise, IReadOnlyCollection<string> speakerIds)
+    {
+        ArgumentNullException.ThrowIfNull(exercise);
+        ArgumentNullException.ThrowIfNull(speakerIds);
+
+        if (Read(GetPath(exercise)) is not { Voices: { } voices } settings)
+        {
+            return true;
+        }
+
+        var unfitting = exercise.Speakers
+            .Where(speaker => speakerIds.Contains(speaker.Id) && speaker.Gender != Gender.Unknown
+                && voices.TryGetValue(speaker.Id, out var name)
+                && VoiceCatalog.All.Any(voice => voice.Name == name && voice.Gender != speaker.Gender))
+            .ToList();
+        if (unfitting.Count == 0)
+        {
+            return true;
+        }
+
+        unfitting.ForEach(speaker => voices.Remove(speaker.Id));
+        return Save(exercise, settings);
     }
 
     private AudioSettings? Read(string path)
