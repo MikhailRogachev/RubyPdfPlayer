@@ -63,7 +63,10 @@ flowchart TD
 - Every failure is logged through `Fail` in `PdfRecognitionService`, with the exception if there is one. Return failures only through `Fail`
 - File errors (locked, no access, can't be created) stop the process like any other failure
 - Every provider sends `LlmRequest.MaxOutputTokens` to its API, and throws `LlmApiException.AnswerCutOff` when the model reaches it. Never save a cut-off answer
-- `ModelTimeout` (5 minutes) limits the whole model call, including the SDK's retries. `Cancelled` is only for the user's own cancel; any other cancellation is `TimedOut`
+- `GeminiLlmProvider` streams the answer and asks for medium thinking (`ThinkingLevel`, Gemini 3 or newer), so the connection is silent for less time: VPNs and proxies often close a silent connection
+- `GeminiLlmProvider` tries again at most 2 times when Gemini is busy (503), has another server error (5xx) or the connection is closed. Other errors, such as a wrong key or a reached quota, are reported at once. Only this class retries: the retries of Google's SDK are off. Every retry is logged
+- An answer without a finish reason is incomplete: never save it
+- `ModelTimeout` (5 minutes) limits the whole model call, including all retries. `Cancelled` is only for the user's own cancel; any other cancellation is `TimedOut`
 - The user chooses the model in the UI, which passes it to `ProcessAsync`. Without one, the default model from the settings is used. Choosing a model never changes the default, and an unavailable model is never replaced by another one
 - If the model declines a PDF, the result is `Refused`. Never retry with another model, and keep the providers' own fallback features off (such as Claude's server-side fallback): the user can choose another model in the UI
 - Only the provider classes use the provider SDKs, and they turn SDK exceptions into `LlmApiException`. Only `PdfInspector` uses PdfPig
@@ -76,9 +79,10 @@ flowchart TD
 ## Adding a provider
 1. Add a value to `LlmProvider` in Core, and its model and empty credentials to `AppSettings.CreateDefault`
 2. Implement `ILlmProvider` in `Providers`, using `ExerciseResponseSchema`
-3. Register it in the default constructor of `LlmProviderFactory`
+3. Register it in the constructor of `LlmProviderFactory` that takes the `ILoggerFactory`
 4. Add an `[Explicit]` test to `LiveProviderTests`
 
 ## Tests
 - Never call a real LLM API in the tests that `dotnet test` runs: use a fake provider. Real calls are only in `LiveProviderTests`, which are `[Explicit]`
+- `GeminiLlmProviderTests` use the real SDK with a fake server on this PC (`FakeGeminiServer`)
 - Use a temporary folder, never the real `%USERPROFILE%\.rubypdfplayer`

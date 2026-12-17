@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.LLM.Client.Pdf;
 using RubyPdfPlayer.LLM.Client.Prompts;
@@ -23,7 +25,8 @@ public static class LlmClientServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IPdfInspector, PdfInspector>();
         services.AddSingleton<IPromptStore>(_ => new JsonPromptStore());
-        services.AddSingleton<ILlmProviderFactory>(_ => new LlmProviderFactory());
+        services.AddSingleton<ILlmProviderFactory>(provider =>
+            new LlmProviderFactory(provider.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance));
         services.AddSingleton<PdfRecognitionService>();
         return services;
     }

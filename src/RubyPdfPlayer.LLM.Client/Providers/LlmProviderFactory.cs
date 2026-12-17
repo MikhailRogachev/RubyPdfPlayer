@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using RubyPdfPlayer.Core.Settings;
 
 namespace RubyPdfPlayer.LLM.Client.Providers;
@@ -8,7 +10,12 @@ public sealed class LlmProviderFactory : ILlmProviderFactory
     private readonly Dictionary<LlmProvider, ILlmProvider> _providers;
 
     public LlmProviderFactory()
-        : this(new AnthropicLlmProvider(), new GeminiLlmProvider())
+        : this(NullLoggerFactory.Instance)
+    {
+    }
+
+    public LlmProviderFactory(ILoggerFactory loggerFactory)
+        : this(new AnthropicLlmProvider(), new GeminiLlmProvider(loggerFactory.CreateLogger<GeminiLlmProvider>()))
     {
     }
 
