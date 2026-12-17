@@ -46,6 +46,52 @@ public sealed class JsonExerciseStore(string folder) : IExerciseStore
         return path;
     }
 
+    public ExerciseList List()
+    {
+        if (!Directory.Exists(Folder))
+        {
+            return new ExerciseList([], []);
+        }
+
+        var exercises = new List<ExerciseInfo>();
+        var unreadable = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(Folder, "*.json"))
+        {
+            // On Windows the pattern can also match longer extensions, such as .json_old.
+            if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".audio.json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            try
+            {
+                var exercise = Load(path);
+                if (string.IsNullOrWhiteSpace(exercise.SourcePdf) || exercise.Segments.Count == 0)
+                {
+                    unreadable.Add(path);
+                    continue;
+                }
+
+                exercises.Add(new ExerciseInfo(path, exercise.SourcePdf, exercise.Language, exercise.CreatedAt));
+            }
+            catch (FileNotFoundException)
+            {
+                // Deleted in the meantime.
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                unreadable.Add(path);
+            }
+        }
+
+        return new ExerciseList(
+            [.. exercises
+                .OrderByDescending(exercise => exercise.CreatedAt)
+                .ThenBy(exercise => exercise.JsonPath, StringComparer.OrdinalIgnoreCase)],
+            unreadable);
+    }
+
     public ExerciseDocument Load(string jsonPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(jsonPath);

@@ -232,6 +232,132 @@ public class MainViewModelTests
         Assert.That(viewModel.Message, Is.Empty);
     }
 
+    [Test]
+    public async Task Refresh_ListsSavedExercises_NewestFirst()
+    {
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        SaveExercise("Lektion2.pdf", ExerciseLanguage.Ru, 2);
+        var viewModel = CreateViewModel();
+
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Exercises.Select(e => e.Name), Is.EqualTo(new[] { "Lektion2", "Lektion1" }));
+            Assert.That(viewModel.Exercises[0].Details, Does.StartWith("Russian · ").And.Contain("2026"));
+            Assert.That(viewModel.SelectedExercise, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task SelectExercise_ShowsTextWithoutPdfOrModel()
+    {
+        _settings = AppSettings.CreateDefault();
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        var viewModel = CreateViewModel();
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+
+        viewModel.SelectedExercise = viewModel.Exercises[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Lines.Select(l => l.Text), Is.EqualTo(new[] { "Text of Lektion1.pdf" }));
+            Assert.That(viewModel.Message, Is.EqualTo("Opened the German text of Lektion1.pdf."));
+            Assert.That(viewModel.MessageKind, Is.EqualTo(MessageKind.Success));
+            Assert.That(_provider.Calls, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task Refresh_KeepsSelection_AndAddsAndRemovesOthers()
+    {
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        var removed = SaveExercise("Lektion2.pdf", ExerciseLanguage.De, 2);
+        var viewModel = CreateViewModel();
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+        viewModel.SelectedExercise = viewModel.Exercises[1];
+        File.Delete(removed);
+        SaveExercise("Lektion3.pdf", ExerciseLanguage.De, 3);
+
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Exercises.Select(e => e.Name), Is.EqualTo(new[] { "Lektion3", "Lektion1" }));
+            Assert.That(viewModel.SelectedExercise!.Name, Is.EqualTo("Lektion1"));
+            Assert.That(viewModel.Lines, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Refresh_SelectedExerciseWasDeleted_ClosesIt()
+    {
+        var path = SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        var viewModel = CreateViewModel();
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+        viewModel.SelectedExercise = viewModel.Exercises[0];
+        File.Delete(path);
+
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+
+        Assert.That(viewModel.SelectedExercise, Is.Null);
+        Assert.That(viewModel.Lines, Is.Empty);
+    }
+
+    [Test]
+    public async Task Refresh_DamagedFile_IsLeftOut()
+    {
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        File.WriteAllText(Path.Combine(_store.Folder, "damaged.de.json"), "{ not json");
+        var viewModel = CreateViewModel();
+
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+
+        Assert.That(viewModel.Exercises, Has.Count.EqualTo(1));
+        Assert.That(viewModel.Message, Is.Empty);
+    }
+
+    [Test]
+    public async Task GetText_Success_SelectsTheNewExercise()
+    {
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        var viewModel = CreateReadyViewModel();
+
+        await viewModel.GetTextCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Exercises, Has.Count.EqualTo(2));
+            Assert.That(viewModel.SelectedExercise, Is.EqualTo(viewModel.Exercises[0]));
+            Assert.That(viewModel.SelectedExercise!.Name, Is.EqualTo("Lektion5"));
+            Assert.That(viewModel.Message, Does.Contain("is ready"));
+        });
+    }
+
+    [Test]
+    public async Task ChooseFile_ClosesTheSelectedExercise()
+    {
+        SaveExercise("Lektion1.pdf", ExerciseLanguage.De, 1);
+        var viewModel = CreateViewModel();
+        await viewModel.RefreshExercisesCommand.ExecuteAsync(null);
+        viewModel.SelectedExercise = viewModel.Exercises[0];
+
+        viewModel.ChooseFileCommand.Execute(null);
+
+        Assert.That(viewModel.SelectedExercise, Is.Null);
+        Assert.That(viewModel.Lines, Is.Empty);
+    }
+
+    private string SaveExercise(string sourcePdf, ExerciseLanguage language, int day) => _store.Save(new ExerciseDocument
+    {
+        SourcePdf = sourcePdf,
+        Model = "test",
+        Language = language,
+        CreatedAt = new DateTimeOffset(2026, 6, day, 12, 0, 0, TimeSpan.Zero),
+        Speakers = [new Speaker("S1", "Anna", Gender.Female)],
+        Segments = [new Segment("S1", $"Text of {sourcePdf}")],
+    });
+
     private MainViewModel CreateViewModel() => new(
         new PdfRecognitionService(
             _settings, new FakeInspector(), new FakePrompts(), new LlmProviderFactory(_provider), _store, TimeProvider.System),

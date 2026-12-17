@@ -6,7 +6,7 @@
         xmlns:vm="clr-namespace:RubyPdfPlayer.UI.ViewModels"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="RubyPdfPlayer" Height="600" Width="900" MinHeight="420" MinWidth="640"
+        Title="RubyPdfPlayer" Height="720" Width="960" MinHeight="560" MinWidth="640"
         WindowStartupLocation="CenterScreen" FontSize="14">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
@@ -22,51 +22,96 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- What to do, in order -->
+        <!-- Open a saved exercise, or get a new text from a PDF -->
         <Border Grid.RowSpan="2" BorderBrush="#D0D0D0" BorderThickness="0,0,1,0" Padding="16">
-            <StackPanel>
-                <StackPanel IsEnabled="{Binding IsIdle}">
-                    <Button Content="Choose _file" Command="{Binding ChooseFileCommand}" Padding="8" />
-                    <TextBlock Text="{Binding FileName}" ToolTip="{Binding PdfPath}" Margin="0,6,0,0"
-                               Foreground="#606060" TextTrimming="CharacterEllipsis" />
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="110" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-                    <Label Content="_Language" Target="{Binding ElementName=LanguageBox}" Padding="0,16,0,4" />
-                    <Grid>
-                        <ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" DisplayMemberPath="Name"
-                                  SelectedItem="{Binding SelectedLanguage}" Padding="8,6" />
-                        <TextBlock Text="Choose a language" Margin="10,0,0,0" VerticalAlignment="Center"
-                                   Foreground="#606060" IsHitTestVisible="False">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedLanguage}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
+                <Label Content="_Saved exercises" Target="{Binding ElementName=ExerciseBox}" FontWeight="SemiBold" Padding="0,0,0,6" />
+                <ListBox x:Name="ExerciseBox" Grid.Row="1" ItemsSource="{Binding Exercises}"
+                         SelectedItem="{Binding SelectedExercise}" IsEnabled="{Binding IsIdle}"
+                         HorizontalContentAlignment="Stretch" BorderBrush="#D0D0D0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="8,6" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                            <Setter Property="AutomationProperties.HelpText" Value="{Binding Details}" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ExerciseOption}">
+                            <StackPanel ToolTip="{Binding Name}">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Details}" FontSize="12" Foreground="#606060" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="1" Text="No exercises yet. Get a text from a PDF below." Margin="12" TextWrapping="Wrap"
+                           Foreground="#606060" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Exercises.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <StackPanel Grid.Row="2" Margin="0,20,0,0">
+                    <TextBlock Text="New from PDF" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <StackPanel IsEnabled="{Binding IsIdle}">
+                        <Button Content="Choose _file" Command="{Binding ChooseFileCommand}" Padding="8" />
+                        <TextBlock Text="{Binding FileName}" ToolTip="{Binding PdfPath}" Margin="0,6,0,0"
+                                   Foreground="#606060" TextTrimming="CharacterEllipsis" />
+
+                        <Label Content="_Language" Target="{Binding ElementName=LanguageBox}" Padding="0,12,0,4" />
+                        <Grid>
+                            <ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" DisplayMemberPath="Name"
+                                      SelectedItem="{Binding SelectedLanguage}" Padding="8,6" />
+                            <TextBlock Text="Choose a language" Margin="10,0,0,0" VerticalAlignment="Center"
+                                       Foreground="#606060" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedLanguage}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+
+                        <Label Content="_Model" Target="{Binding ElementName=ModelBox}" Padding="0,12,0,4" />
+                        <ComboBox x:Name="ModelBox" ItemsSource="{Binding Models}" DisplayMemberPath="Name"
+                                  SelectedItem="{Binding SelectedModel}" Padding="8,6">
+                            <ComboBox.ItemContainerStyle>
+                                <Style TargetType="ComboBoxItem">
+                                    <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            </ComboBox.ItemContainerStyle>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <Grid Margin="0,16,0,0">
+                        <Button Content="_Get text" Command="{Binding GetTextCommand}" Padding="8" IsDefault="True"
+                                Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}" />
+                        <Button Content="Cancel" Command="{Binding GetTextCancelCommand}" Padding="8" IsCancel="True"
+                                Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                     </Grid>
-
-                    <Label Content="_Model" Target="{Binding ElementName=ModelBox}" Padding="0,16,0,4" />
-                    <ComboBox x:Name="ModelBox" ItemsSource="{Binding Models}" DisplayMemberPath="Name"
-                              SelectedItem="{Binding SelectedModel}" Padding="8,6">
-                        <ComboBox.ItemContainerStyle>
-                            <Style TargetType="ComboBoxItem">
-                                <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
-                            </Style>
-                        </ComboBox.ItemContainerStyle>
-                    </ComboBox>
                 </StackPanel>
-
-                <Grid Margin="0,24,0,0">
-                    <Button Content="_Get text" Command="{Binding GetTextCommand}" Padding="8" IsDefault="True"
-                            Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}" />
-                    <Button Content="Cancel" Command="{Binding GetTextCancelCommand}" Padding="8" IsCancel="True"
-                            Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-                </Grid>
-            </StackPanel>
+            </Grid>
         </Border>
 
         <!-- The recognized text -->
