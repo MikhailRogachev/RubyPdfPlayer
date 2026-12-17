@@ -5,8 +5,8 @@ The WPF application: the user opens a PDF, gets its text from the LLM and, later
 ## Boundaries
 - Shows data, asks the user questions and calls the other projects. No PDF, LLM or audio logic here
 - For recognition, call only `PdfRecognitionService`. Never use the provider classes or SDKs
-- For audio, call only `AudioService`. Never use the speech client. How sentences, voices and the cache work is in `src/RubyPdfPlayer.Audio/CLAUDE.md`
-- Playing audio and encoding MP3 need Windows and are implemented here, behind interfaces
+- For audio, call only `AudioService`, `VoiceAssigner` and `IAudioSettingsStore`. Never use the speech client. How sentences, voices and the cache work is in `src/RubyPdfPlayer.Audio/CLAUDE.md`
+- Playing audio and encoding MP3 need Windows and are implemented here in `WindowsAudio`, with the media functions of Windows and without a package
 - Don't repeat checks of the service (page limit, password, forms, characters): show its message instead
 
 ## Architecture
@@ -18,7 +18,8 @@ flowchart TD
     Window -->|"data binding"| AudioViewModel["AudioViewModel"]
     ViewModel -->|"shows an exercise"| AudioViewModel
     AudioViewModel --> AudioService["AudioService (RubyPdfPlayer.Audio)"]
-    AudioViewModel --> Player["IAudioPlayer: play, stop"]
+    AudioViewModel --> Player["WindowsAudio (IAudioPlayer, IMp3Writer)"]
+    AudioViewModel --> AudioStore["IAudioSettingsStore: saved choices"]
     ViewModel --> Service["PdfRecognitionService"]
     ViewModel --> Store["IExerciseStore: list and load saved exercises"]
     ViewModel --> Settings["AppSettings: model list, default model"]
@@ -51,8 +52,8 @@ The left column has two parts.
 
 The text in the middle always belongs to the selected exercise. Choosing another file or language clears the selection and the text, and hides the Audio column. The line at the bottom shows progress, success and errors.
 
-## Audio column (planned)
-Appears when a text is shown, because only then the speakers are known. From top to bottom:
+## Audio column
+`AudioViewModel`. Appears when a text is shown, because only then the speakers are known. From top to bottom:
 
 1. **One row per speaker**, in the order of the exercise: the name, a list of voices grouped into female and male, and a button that plays a sample. Every speaker already has a suggested voice
    - Choosing a voice that another speaker has swaps the two: update both rows
@@ -63,7 +64,9 @@ Appears when a text is shown, because only then the speakers are known. From top
 5. **Listen**: plays the audio in the application. While it is generated or played, the button becomes **Stop**
 6. **Save audio**: writes the final MP3 file. Ask before replacing an existing one
 
-- Playing a sample stops any other audio, and the other way round
+- Only one thing runs at a time: a sample stops the audio and the other way round. Start everything through `RunAsync`, which waits until the one before has ended
+- While a file is saved, samples, other exercises and new texts are locked, so nothing stops it by accident. **Stop** still works
+- After an audio was stopped, its late messages must not appear
 - Say "sentence" in the window, not "phrase"
 - Choices are saved as soon as the user changes them
 - Show progress while sentences are generated, and errors in the line at the bottom

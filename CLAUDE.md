@@ -36,6 +36,7 @@ This project is designed to assist language school students with listening compr
 ## Exercise files
 - Folder: `%USERPROFILE%\.rubypdfplayer\exercises\`, one `<pdf name>.<language>.json` per PDF and language, for example `Lektion5.de.json`
 - The choices for the audio (voices, speed, pause, narrator) are in `<pdf name>.<language>.audio.json` next to the exercise file. It is written by `RubyPdfPlayer.Audio`
+- The final audio is `%USERPROFILE%\.rubypdfplayer\audio\<pdf name>.<language>.mp3`. It is created only by **Save audio**; listening creates no file. The UI asks before replacing one
 - A saved exercise is opened from the list in the window, without the PDF and without calling the LLM again. `IExerciseStore.List` finds them; `*.audio.json` files are not exercises
 - The JSON model classes are in `RubyPdfPlayer.Core`, shared by `RubyPdfPlayer.LLM.Client` (writes) and `RubyPdfPlayer.Audio` (reads)
 - If the JSON file for a PDF and language already exists, ask the user whether to overwrite it. `RubyPdfPlayer.LLM.Client` reports it; the UI asks
