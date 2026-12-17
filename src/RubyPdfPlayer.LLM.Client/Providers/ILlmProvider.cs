@@ -10,6 +10,11 @@ public interface ILlmProvider
     /// <exception cref="LlmApiException">The API call failed.</exception>
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     Task<LlmResponse> RecognizeAsync(LlmRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Asks for the details of the model, to see whether the key and the model ID work. Generates nothing.</summary>
+    /// <exception cref="LlmApiException">The key or the model ID doesn't work, or the API can't be reached.</exception>
+    /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
+    Task CheckAsync(string modelId, string apiKey, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Picks the provider implementation for a model's <see cref="LlmProvider"/>.</summary>

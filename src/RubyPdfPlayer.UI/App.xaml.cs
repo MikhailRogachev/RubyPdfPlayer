@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using RubyPdfPlayer.Audio;
 using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Interfaces;
@@ -17,7 +18,7 @@ namespace RubyPdfPlayer.UI;
 /// </summary>
 public partial class App : Application
 {
-    private readonly ISettingsStore _settingsStore = new JsonSettingsStore();
+    private readonly JsonSettingsStore _settingsStore = new(new WindowsSecretProtector());
 
     private ServiceProvider? _services;
 
@@ -42,6 +43,11 @@ public partial class App : Application
         }
 
         _services = CreateServices(settings);
+        if (_settingsStore.EncryptionError is { } error)
+        {
+            _services.GetRequiredService<ILogger<App>>().LogError(error, "The API keys in the settings file can't be encrypted");
+        }
+
         MainWindow = _services.GetRequiredService<MainWindow>();
         MainWindow.Show();
     }
@@ -67,12 +73,15 @@ public partial class App : Application
                 .CreateLogger(),
             dispose: true));
 
-        services.AddSingleton(_settingsStore);
+        services.AddSingleton<ISettingsStore>(_settingsStore);
         services.AddSingleton(settings);
         services.AddSingleton<IExerciseStore>(_ => new JsonExerciseStore());
         services.AddLlmClient();
         services.AddAudio();
         services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<ISettingsDialog, SettingsDialog>();
+        services.AddTransient<SettingsViewModel>();
+        services.AddSingleton<Func<SettingsViewModel>>(provider => provider.GetRequiredService<SettingsViewModel>);
         services.AddSingleton<IAudioPlayer, WindowsAudio>();
         services.AddSingleton<IMp3Writer, WindowsAudio>();
         services.AddSingleton<IRecycleBin, RecycleBin>();

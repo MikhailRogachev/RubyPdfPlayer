@@ -36,6 +36,7 @@ public class MainViewModelTests
     private JsonExerciseStore _store = null!;
     private AudioFixture _audio = null!;
     private FakeRecycleBin _recycleBin = null!;
+    private FakeSettingsDialog _settingsDialog = null!;
 
     [SetUp]
     public void SetUp()
@@ -52,6 +53,7 @@ public class MainViewModelTests
         _store = new JsonExerciseStore(Path.Combine(_tempDir, "exercises"));
         _audio = new AudioFixture(_tempDir, _store, _dialogs);
         _recycleBin = new FakeRecycleBin();
+        _settingsDialog = new FakeSettingsDialog();
     }
 
     [TearDown]
@@ -84,8 +86,73 @@ public class MainViewModelTests
         {
             Assert.That(viewModel.SelectedModel, Is.Null);
             Assert.That(viewModel.MessageKind, Is.EqualTo(MessageKind.Error));
-            Assert.That(viewModel.Message, Does.Contain("Add an API key").And.Contain("settings.json"));
+            Assert.That(viewModel.Message, Does.Contain("Add an API key in the settings"));
         });
+    }
+
+    [Test]
+    public void ModelList_TellsWhyAModelIsNotAvailable()
+    {
+        _settings.Credentials[LlmProvider.Anthropic].ApiKey = "";
+        _settings.Models[1] = _settings.Models[1] with { Id = "" };
+
+        Assert.That(CreateViewModel().Models.Select(m => m.Name),
+            Is.EqualTo(new[] { "Claude Opus 5.5 (no API key)", "Gemini 4 Hydrogen (no model ID)" }));
+    }
+
+    [Test]
+    public void Settings_Saved_NewKeyWorksAtOnce()
+    {
+        var viewModel = CreateReadyViewModel();
+        _settingsDialog.Saves = () => _settings.Credentials[LlmProvider.Google].ApiKey = "gemini";
+
+        viewModel.OpenSettingsCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Models.Select(m => m.IsAvailable), Is.All.True);
+            Assert.That(viewModel.SelectedModel!.Name, Is.EqualTo("Claude Opus 5.5"), "the choice of the user stays");
+            Assert.That(viewModel.GetTextCommand.CanExecute(null), Is.True);
+            Assert.That(viewModel.Message, Is.EqualTo("The settings are saved."));
+        });
+
+        viewModel.SelectedModel = viewModel.Models[1];
+        _settingsDialog.Saves = () => _settings.Models[1] = _settings.Models[1] with { Id = "gemini-new" };
+        viewModel.OpenSettingsCommand.Execute(null);
+        Assert.That(viewModel.SelectedModel!.Model.Id, Is.EqualTo("gemini-new"));
+
+        _settingsDialog.Saves = () => _settings.Credentials[LlmProvider.Google].ApiKey = "";
+        viewModel.OpenSettingsCommand.Execute(null);
+        Assert.That(viewModel.SelectedModel!.Name, Is.EqualTo("Claude Opus 5.5"), "the default model replaces it");
+    }
+
+    [Test]
+    public void Settings_CancelledOrDamaged_ChangesNothing()
+    {
+        var viewModel = CreateReadyViewModel();
+        var models = viewModel.Models;
+
+        viewModel.OpenSettingsCommand.Execute(null);
+        Assert.That(viewModel.Message, Is.Empty);
+
+        _settingsDialog.Error = new SettingsException("The settings file is not valid.", "settings.json");
+        viewModel.OpenSettingsCommand.Execute(null);
+        Assert.That(viewModel.Message, Does.Contain("not valid"));
+        Assert.That(viewModel.Models, Is.SameAs(models));
+    }
+
+    [TestCase(true, true, 0)]
+    [TestCase(false, true, 1)]
+    [TestCase(false, false, 0)]
+    public void Start_OffersTheSettingsOnlyWithoutAKey(bool hasKey, bool answer, int shown)
+    {
+        _settings.Credentials[LlmProvider.Anthropic].ApiKey = hasKey ? "key" : "";
+        _dialogs.Answer = answer;
+
+        CreateViewModel().StartCommand.Execute(null);
+
+        Assert.That(_settingsDialog.Shown, Is.EqualTo(shown));
+        Assert.That(_dialogs.Question is null, Is.EqualTo(hasKey));
     }
 
     [Test]
@@ -657,7 +724,7 @@ public class MainViewModelTests
     private MainViewModel CreateViewModel() => new(
         new PdfRecognitionService(
             _settings, new FakeInspector(), new FakePrompts(), new LlmProviderFactory(_provider), _store, TimeProvider.System),
-        _store, _audio.Store, _dialogs, _recycleBin, _audio.Explorer, _settings, _audio.ViewModel, NullLogger<MainViewModel>.Instance);
+        _store, _audio.Store, _dialogs, _recycleBin, _audio.Explorer, _settingsDialog, _settings, _audio.ViewModel, NullLogger<MainViewModel>.Instance);
 
     private MainViewModel CreateReadyViewModel()
     {
@@ -713,6 +780,28 @@ public class MainViewModelTests
         }
     }
 
+    private sealed class FakeSettingsDialog : ISettingsDialog
+    {
+        /// <summary>What the user changes before saving, or <c>null</c> to cancel.</summary>
+        public Action? Saves { get; set; }
+
+        public SettingsException? Error { get; set; }
+
+        public int Shown { get; private set; }
+
+        public bool Show()
+        {
+            Shown++;
+            if (Error is not null)
+            {
+                throw Error;
+            }
+
+            Saves?.Invoke();
+            return Saves is not null;
+        }
+    }
+
     private sealed class FakeInspector : IPdfInspector
     {
         public int GetPageCount(string pdfPath) => 1;
@@ -751,5 +840,7 @@ public class MainViewModelTests
 
             return LlmResponse.FromJson(Json);
         }
+
+        public Task CheckAsync(string modelId, string apiKey, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

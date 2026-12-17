@@ -4,7 +4,7 @@ The WPF application: the user opens a PDF, gets its text from the LLM and listen
 
 ## Boundaries
 - Shows data, asks the user questions and calls the other projects. No PDF, LLM or audio logic here
-- For recognition, call only `PdfRecognitionService`. Never use the provider classes or SDKs
+- For recognition, call only `PdfRecognitionService`. Never use the provider classes or SDKs. For checking keys in the settings, use `ILlmKeyChecker` and `ISpeechKeyChecker`
 - For audio, call only `AudioService`, `VoiceAssigner` and `IAudioSettingsStore`. Never use the speech client. How sentences, voices and the cache work is in `src/RubyPdfPlayer.Audio/CLAUDE.md`
 - Playing audio and encoding MP3 need Windows and are implemented here in `WindowsAudio`, with the media functions of Windows and without a package
 - Don't repeat checks of the service (page limit, password, forms, characters): show its message instead
@@ -23,6 +23,10 @@ flowchart TD
     ViewModel --> Service["PdfRecognitionService"]
     ViewModel --> Store["IExerciseStore: list and load saved exercises"]
     ViewModel --> Settings["AppSettings: model list, default model"]
+    ViewModel -->|"ISettingsDialog"| SettingsWindow["SettingsWindow (view)"]
+    SettingsWindow -->|"data binding"| SettingsViewModel["SettingsViewModel"]
+    SettingsViewModel --> SettingsStore["ISettingsStore: settings.json"]
+    SettingsViewModel --> Checkers["ILlmKeyChecker, ISpeechKeyChecker"]
 ```
 
 ## MVVM rules
@@ -48,8 +52,10 @@ The left column has two parts.
 
 1. **Choose file**: opens a file dialog for `*.pdf` and shows the file name
 2. **Language**: German, English or Russian. Nothing is preselected: the user must choose
-3. **Model**: the models from the settings. The default model is preselected; models where `IsAvailable` is false are shown but can't be selected
+3. **Model**: the models from the settings. The default model is preselected; models where `IsAvailable` is false are shown with the reason, for example "Gemini 4 Hydrogen (no API key)", but can't be selected
 4. **Get text**: enabled when a file, a language and an available model are chosen. While it runs, it becomes **Cancel** and the other controls are disabled
+
+Below it, **Settings** opens the settings window. It is locked while a text is fetched, edited, or saved as audio.
 
 The text in the middle always belongs to the selected exercise. Choosing another file or language clears the selection and the text, and hides the Audio column. The line at the bottom shows progress, success and errors.
 
@@ -81,6 +87,39 @@ The text in the middle always belongs to the selected exercise. Choosing another
 - Say "sentence" in the window, not "phrase"
 - Choices are saved as soon as the user changes them
 - Show progress while sentences are generated, and errors in the line at the bottom
+
+## Settings window
+`SettingsViewModel`, opened through `ISettingsDialog`. It blocks the main window until it is closed.
+
+```text
++-- Settings ------------------------------------------------+
+| Text from PDF                                              |
+|   Default model  [ Claude Opus 5.5                     v ] |
+| ---------------------------------------------------------- |
+| Claude Opus 5.5                                            |
+|   API key        ●●●●●●●●●●●●         [ Change ] [ Check ] |
+|                  The key works.                            |
+| ---------------------------------------------------------- |
+| Gemini 4 Hydrogen                                          |
+|   API key        [ new key          ] [ Keep old ] [Check] |
+|   Model ID       [ gemini-4-hydrogen                     ] |
+| ---------------------------------------------------------- |
+| Voices                                                     |
+| Google Cloud Text-to-Speech                                |
+|   API key        ●●●●●●●●●●●●         [ Change ] [ Check ] |
+|                                                            |
+|                                      [ Cancel ]  [ Save ]  |
++------------------------------------------------------------+
+```
+
+- A saved key is never shown: only dots. **Change** opens an empty field (`PasswordBox`) for a new key, **Keep old** goes back. Saving an empty field removes the key: the window says so under the field
+- One section per provider, because the models of a provider share its key. The model ID can be changed only for Gemini
+- **Check** asks the provider whether the key and the model ID work, also before saving. The result disappears when the key or the ID changes
+- Nothing changes before **Save**. Then the file is written first, and after that `AppSettings.CopyFrom` changes the running application. If the file can't be written, the window stays open with the reason
+- The window starts with the file as it is now, not with the values in memory, so changes made by hand are not lost
+- After saving, the model list is created again and the chosen model stays chosen if it is still available
+- At the start, if no model has a key or the saved keys can't be read, the application offers to open this window
+- Display names, `maxOutputTokens` and new models are changed only in `settings.json`
 
 ## Results of `ProcessAsync`
 | Status | What the UI does |

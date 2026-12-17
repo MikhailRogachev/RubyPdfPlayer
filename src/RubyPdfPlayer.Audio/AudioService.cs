@@ -6,7 +6,6 @@ using RubyPdfPlayer.Audio.Sound;
 using RubyPdfPlayer.Audio.Speech;
 using RubyPdfPlayer.Audio.Voices;
 using RubyPdfPlayer.Core.Exercises;
-using RubyPdfPlayer.Core.Settings;
 
 namespace RubyPdfPlayer.Audio;
 
@@ -119,7 +118,7 @@ public sealed class AudioService(
         if (!synthesizer.IsConfigured)
         {
             return Fail(AudioStatus.NoApiKey,
-                $"The voices need a Google Cloud Text-to-Speech key. Add it as \"speech\" to {AppFolders.SettingsFile}, then start the application again.");
+                "The voices need a Google Cloud Text-to-Speech key. Add it in the settings.");
         }
 
         Dictionary<string, string> voices;

@@ -157,6 +157,8 @@
                         <Button Content="Cancel" Command="{Binding GetTextCancelCommand}" Padding="8" IsCancel="True"
                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                     </Grid>
+                    <Separator Margin="0,16,0,12" Background="#D0D0D0" />
+                    <Button Content="Settings" Command="{Binding OpenSettingsCommand}" Padding="8" />
                 </StackPanel>
             </Grid>
         </Border>

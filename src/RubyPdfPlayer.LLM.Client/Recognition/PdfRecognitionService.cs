@@ -48,8 +48,8 @@ public sealed class PdfRecognitionService(
         if (model is null || !settings.IsAvailable(model))
         {
             return Fail(RecognitionStatus.ModelUnavailable, model is null
-                ? $"The default model \"{settings.DefaultModel}\" is not in the model list. Check settings.json."
-                : $"{model.DisplayName} can't be used: add its model ID and the {model.Provider} API key to settings.json.");
+                ? $"The default model \"{settings.DefaultModel}\" is not in the model list. Choose another default model in the settings."
+                : $"{model.DisplayName} can't be used: add its model ID and the {model.Provider} API key in the settings.");
         }
 
         // 2. PDF kind and limits, before anything is sent

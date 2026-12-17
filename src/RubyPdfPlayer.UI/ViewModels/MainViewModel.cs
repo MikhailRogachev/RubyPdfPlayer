@@ -25,6 +25,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly IRecycleBin _recycleBin;
     private readonly IFileExplorer _explorer;
+    private readonly ISettingsDialog _settingsDialog;
+    private readonly AppSettings _settings;
     private readonly ILogger<MainViewModel> _logger;
     private readonly HashSet<string> _reportedFiles = [];
     private int _lastRefresh;
@@ -37,6 +39,7 @@ public sealed partial class MainViewModel : ObservableObject
         IDialogService dialogs,
         IRecycleBin recycleBin,
         IFileExplorer explorer,
+        ISettingsDialog settingsDialog,
         AppSettings settings,
         AudioViewModel audio,
         ILogger<MainViewModel> logger)
@@ -47,6 +50,8 @@ public sealed partial class MainViewModel : ObservableObject
         _dialogs = dialogs;
         _recycleBin = recycleBin;
         _explorer = explorer;
+        _settingsDialog = settingsDialog;
+        _settings = settings;
         _logger = logger;
 
         Audio = audio;
@@ -64,13 +69,17 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         Languages = [.. Enum.GetValues<ExerciseLanguage>().Select(language => new LanguageOption(language))];
-        Models = [.. settings.Models.Select(model => new ModelOption(model, settings.IsAvailable(model)))];
-        SelectedModel = Models.FirstOrDefault(option => option.IsAvailable && option.Model.Id == settings.DefaultModel);
+        Models = CreateModels();
+        SelectedModel = FindDefaultModel();
 
-        if (!Models.Any(option => option.IsAvailable))
+        if (settings.HasUnreadableKeys)
         {
             Show(MessageKind.Error,
-                $"No model can be used yet. Add an API key to {AppFolders.SettingsFile}, then start the application again.");
+                "The saved API keys can't be read: they belong to another PC or another Windows user. Enter them again in the settings.");
+        }
+        else if (!HasModel)
+        {
+            Show(MessageKind.Error, "No model can be used yet. Add an API key in the settings.");
         }
     }
 
@@ -90,7 +99,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public IReadOnlyList<LanguageOption> Languages { get; }
 
-    public IReadOnlyList<ModelOption> Models { get; }
+    [ObservableProperty]
+    public partial IReadOnlyList<ModelOption> Models { get; private set; }
+
+    private bool HasModel => Models.Any(option => option.IsAvailable);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FileName))]
@@ -150,6 +162,7 @@ public sealed partial class MainViewModel : ObservableObject
         EditCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+        OpenSettingsCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedExerciseChanged(ExerciseOption? value)
@@ -175,6 +188,52 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedLanguageChanged(LanguageOption? value) => CloseExercise();
 
     /// <summary>Reads the exercises folder again. The window calls it whenever the user comes back to it.</summary>
+    private IReadOnlyList<ModelOption> CreateModels() => [.. _settings.Models.Select(model => ModelOption.Create(model, _settings))];
+
+    private ModelOption? FindDefaultModel() =>
+        Models.FirstOrDefault(option => option.IsAvailable && option.Model.Id == _settings.DefaultModel);
+
+    /// <summary>Offers the settings at the start when a key is missing. The window calls it once, when it is visible.</summary>
+    [RelayCommand]
+    private void Start()
+    {
+        if ((_settings.HasUnreadableKeys || !HasModel) && _dialogs.Confirm("Add your API keys", $"{Message}\n\nOpen the settings now?"))
+        {
+            OpenSettings();
+        }
+    }
+
+    /// <summary>The new settings work at once. The open exercise stays open.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeExercise))]
+    private void OpenSettings()
+    {
+        bool saved;
+        try
+        {
+            saved = _settingsDialog.Show();
+        }
+        catch (SettingsException ex)
+        {
+            _logger.LogError(ex, "The settings can't be opened");
+            Show(MessageKind.Error, $"{ex.Message} File: {ex.FilePath}");
+            return;
+        }
+
+        if (!saved)
+        {
+            return;
+        }
+
+        // The model the user has chosen stays chosen, also with a new ID.
+        var chosen = SelectedModel?.Model;
+        Models = CreateModels();
+        SelectedModel = Models.FirstOrDefault(option => option.IsAvailable
+                && option.Model.Provider == chosen?.Provider && option.Model.DisplayName == chosen.DisplayName)
+            ?? FindDefaultModel();
+        Show(HasModel ? MessageKind.Success : MessageKind.Error,
+            HasModel ? "The settings are saved." : "The settings are saved, but no model can be used without an API key.");
+    }
+
     private bool CanRefresh => IsIdle && !IsEditing;
 
     [RelayCommand(CanExecute = nameof(CanRefresh))]

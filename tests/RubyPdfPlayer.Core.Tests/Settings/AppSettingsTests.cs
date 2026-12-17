@@ -16,7 +16,7 @@ public class AppSettingsTests
             Assert.That(settings.Models, Is.EqualTo(new[]
             {
                 new LlmModel("claude-opus-5-5", "Claude Opus 5.5", LlmProvider.Anthropic),
-                new LlmModel(string.Empty, "Gemini 4 Hydrogen", LlmProvider.Google),
+                new LlmModel("gemini-4-hydrogen", "Gemini 4 Hydrogen", LlmProvider.Google),
             }));
             Assert.That(settings.Credentials.Values.Select(c => c.HasApiKey), Is.All.False);
         });
@@ -53,6 +53,7 @@ public class AppSettingsTests
     {
         var settings = AppSettings.CreateDefault();
         settings.Credentials[LlmProvider.Google].ApiKey = "key";
+        settings.Models[1] = settings.Models[1] with { Id = string.Empty };
 
         Assert.That(settings.IsAvailable(settings.Models[1]), Is.False);
     }
@@ -72,8 +73,29 @@ public class AppSettingsTests
         var settings = AppSettings.CreateDefault();
         settings.Credentials[LlmProvider.Anthropic].ApiKey = "key";
         settings.Credentials[LlmProvider.Google].ApiKey = "key";
+        settings.Models[1] = settings.Models[1] with { Id = string.Empty };
 
         Assert.That(settings.AvailableModels.Select(m => m.Id), Is.EqualTo(new[] { "claude-opus-5-5" }));
+    }
+
+    [Test]
+    public void CopyFrom_TakesOverEverything()
+    {
+        var settings = AppSettings.CreateDefault();
+        var changed = AppSettings.CreateDefault();
+        changed.DefaultModel = "gemini-4-hydrogen";
+        changed.Models.RemoveAt(0);
+        changed.Credentials[LlmProvider.Google].ApiKey = "gemini";
+        changed.Speech.ApiKey = "speech";
+
+        settings.CopyFrom(changed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(settings.DefaultModel, Is.EqualTo("gemini-4-hydrogen"));
+            Assert.That(settings.AvailableModels.Count(), Is.EqualTo(1));
+            Assert.That(settings.Speech.ApiKey, Is.EqualTo("speech"));
+        });
     }
 
     [Test]

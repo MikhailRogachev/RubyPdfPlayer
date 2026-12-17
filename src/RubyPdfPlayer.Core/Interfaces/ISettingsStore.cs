@@ -12,6 +12,9 @@ public interface ISettingsStore
     /// <exception cref="SettingsException">The file exists but can't be read or parsed.</exception>
     AppSettings Load();
 
-    /// <summary>Saves the settings, creating the folder if needed.</summary>
+    /// <summary>Saves the settings, creating the folder if needed. The API keys are encrypted.</summary>
+    /// <exception cref="IOException">The file can't be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user has no access to the file.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The keys can't be encrypted.</exception>
     void Save(AppSettings settings);
 }
