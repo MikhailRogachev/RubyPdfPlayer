@@ -1,3 +1,4 @@
+using RubyPdfPlayer.Core.Exercises;
 using RubyPdfPlayer.Core.Settings;
 using RubyPdfPlayer.LLM.Client.Prompts;
 
@@ -47,10 +48,12 @@ public class JsonPromptStoreTests
         });
     }
 
-    [Test]
-    public void DefaultPrompt_StatesLimitsAndLanguages()
+    [TestCase(ExerciseLanguage.De, "only the German text", "\"de\"")]
+    [TestCase(ExerciseLanguage.En, "only the English text", "\"en\"")]
+    [TestCase(ExerciseLanguage.Ru, "only the Russian text", "\"ru\"")]
+    public void DefaultPrompt_StatesLimitsAndLanguage(ExerciseLanguage language, string expectedRule, string expectedCode)
     {
-        var rendered = new JsonPromptStore(_filePath).Load().Render();
+        var rendered = new JsonPromptStore(_filePath).Load().Render(language);
 
         Assert.Multiple(() =>
         {
@@ -58,7 +61,8 @@ public class JsonPromptStoreTests
             Assert.That(rendered.System, Does.Contain($"at most {InputLimits.MaxCharacters} characters"));
             Assert.That(rendered.System, Does.Not.Contain("{MaxPages}"));
             Assert.That(rendered.System, Does.Not.Contain("{MaxCharacters}"));
-            Assert.That(rendered.System, Does.Contain("\"de\"").And.Contain("\"en\"").And.Contain("\"ru\"").And.Contain("\"other\""));
+            Assert.That(rendered.System, Does.Contain(expectedRule).And.Contain(expectedCode).And.Contain("\"other\""));
+            Assert.That(rendered.System + rendered.User, Does.Not.Contain("{Language"));
             Assert.That(rendered.System, Does.Contain("Never shorten"));
         });
     }
@@ -71,19 +75,27 @@ public class JsonPromptStoreTests
             {
               // edited by the user
               "system": ["Max {MaxPages} pages.", "Max {MaxCharacters} characters."],
-              "user": ["Go."],
+              "user": ["Go: {Language}."],
             }
             """;
         File.WriteAllText(_filePath, json);
 
-        var rendered = new JsonPromptStore(_filePath).Load().Render();
+        var rendered = new JsonPromptStore(_filePath).Load().Render(ExerciseLanguage.De);
 
         Assert.Multiple(() =>
         {
             Assert.That(rendered.System, Is.EqualTo($"Max {InputLimits.MaxPages} pages.\nMax {InputLimits.MaxCharacters} characters."));
-            Assert.That(rendered.User, Is.EqualTo("Go."));
+            Assert.That(rendered.User, Is.EqualTo("Go: German."));
             Assert.That(File.ReadAllText(_filePath), Is.EqualTo(json));
         });
+    }
+
+    [Test]
+    public void Render_PromptWithoutLanguage_GetsItAdded()
+    {
+        var rendered = new PromptTemplate { System = ["Recognize."], User = ["Go."] }.Render(ExerciseLanguage.Ru);
+
+        Assert.That(rendered.User, Does.StartWith("Go.\n").And.Contain("only the Russian text"));
     }
 
     [Test]

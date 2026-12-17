@@ -22,7 +22,7 @@ public static class InputLimitsValidator
     }
 
     /// <summary>
-    /// Reads the page count of the PDF at <paramref name="pdfPath"/> and checks it.
+    /// Checks the PDF at <paramref name="pdfPath"/>: first its page count, then the characters of the whole document.
     /// Call this before the PDF is uploaded to the LLM.
     /// </summary>
     public static LimitCheckResult CheckPdf(string pdfPath, IPdfInspector pdfInspector)
@@ -30,11 +30,15 @@ public static class InputLimitsValidator
         ArgumentException.ThrowIfNullOrWhiteSpace(pdfPath);
         ArgumentNullException.ThrowIfNull(pdfInspector);
 
-        return CheckPageCount(pdfInspector.GetPageCount(pdfPath));
+        var pages = CheckPageCount(pdfInspector.GetPageCount(pdfPath));
+        return pages.IsValid
+            ? CheckCharacterCount(pdfInspector.GetCharacterCount(pdfPath))
+            : pages;
     }
 
     /// <summary>
-    /// Checks the text recognized by the LLM. A text over the limit is rejected, never truncated.
+    /// Checks the text recognized by the LLM. It catches scanned PDFs, whose characters can't be counted before.
+    /// A text over the limit is rejected, never truncated.
     /// Characters are counted as user-perceived characters (text elements), so a letter with a
     /// combining accent counts once.
     /// </summary>
@@ -42,11 +46,21 @@ public static class InputLimitsValidator
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        var length = new StringInfo(text).LengthInTextElements;
-        var violation = length > InputLimits.MaxCharacters
+        return CheckCharacterCount(CountCharacters(text));
+    }
+
+    /// <summary>Checks a number of characters, counted with <see cref="CountCharacters"/>.</summary>
+    public static LimitCheckResult CheckCharacterCount(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+
+        var violation = count > InputLimits.MaxCharacters
             ? LimitViolation.TooManyCharacters
             : LimitViolation.None;
 
-        return new LimitCheckResult(violation, length, InputLimits.MaxCharacters);
+        return new LimitCheckResult(violation, count, InputLimits.MaxCharacters);
     }
+
+    /// <summary>The number of user-perceived characters (text elements).</summary>
+    public static int CountCharacters(string text) => new StringInfo(text).LengthInTextElements;
 }

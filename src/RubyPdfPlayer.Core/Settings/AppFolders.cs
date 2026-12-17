@@ -14,7 +14,7 @@ public static class AppFolders
     /// <summary><c>%USERPROFILE%\.rubypdfplayer\prompt.json</c></summary>
     public static string PromptFile { get; } = Path.Combine(Root, "prompt.json");
 
-    /// <summary><c>%USERPROFILE%\.rubypdfplayer\exercises</c>: one JSON file per PDF.</summary>
+    /// <summary><c>%USERPROFILE%\.rubypdfplayer\exercises</c>: one JSON file per PDF and language.</summary>
     public static string ExercisesFolder { get; } = Path.Combine(Root, "exercises");
 
     /// <summary><c>%USERPROFILE%\.rubypdfplayer\logs</c>: one log file per day.</summary>

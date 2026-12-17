@@ -40,13 +40,13 @@ public class JsonExerciseStoreTests
         });
     }
 
-    [TestCase(@"C:\pdfs\Lektion5.pdf", "Lektion5.json")]
-    [TestCase("Lektion 5 Hören.pdf", "Lektion 5 Hören.json")]
-    [TestCase(@"D:\Уроки\Урок 3.PDF", "Урок 3.json")]
-    [TestCase("no-extension", "no-extension.json")]
+    [TestCase(@"C:\pdfs\Lektion5.pdf", "Lektion5.de.json")]
+    [TestCase("Lektion 5 Hören.pdf", "Lektion 5 Hören.de.json")]
+    [TestCase(@"D:\Уроки\Урок 3.PDF", "Урок 3.de.json")]
+    [TestCase("no-extension", "no-extension.de.json")]
     public void GetPath_UsesPdfFileNameInFolder(string pdfPath, string expectedName)
     {
-        Assert.That(_store.GetPath(pdfPath), Is.EqualTo(Path.Combine(_folder, expectedName)));
+        Assert.That(_store.GetPath(pdfPath, ExerciseLanguage.De), Is.EqualTo(Path.Combine(_folder, expectedName)));
     }
 
     [TestCase("")]
@@ -54,7 +54,7 @@ public class JsonExerciseStoreTests
     [TestCase(@"C:\pdfs\")]
     public void GetPath_NoFileName_Throws(string pdfPath)
     {
-        Assert.Throws<ArgumentException>(() => _store.GetPath(pdfPath));
+        Assert.Throws<ArgumentException>(() => _store.GetPath(pdfPath, ExerciseLanguage.De));
     }
 
     [Test]
@@ -64,9 +64,9 @@ public class JsonExerciseStoreTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(path, Is.EqualTo(Path.Combine(_folder, "Lektion5.json")));
+            Assert.That(path, Is.EqualTo(Path.Combine(_folder, "Lektion5.de.json")));
             Assert.That(File.Exists(path), Is.True);
-            Assert.That(_store.Exists(@"C:\anywhere\Lektion5.pdf"), Is.True);
+            Assert.That(_store.Exists(@"C:\anywhere\Lektion5.pdf", ExerciseLanguage.De), Is.True);
             Assert.That(File.Exists(path + ".tmp"), Is.False);
         });
     }
@@ -166,9 +166,27 @@ public class JsonExerciseStoreTests
     }
 
     [Test]
+    public void Save_TwoLanguagesOfOnePdf_KeepsBoth()
+    {
+        var german = _store.Save(CreateExercise());
+        var exercise = CreateExercise();
+        exercise.Language = ExerciseLanguage.Ru;
+
+        var russian = _store.Save(exercise);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Path.GetFileName(russian), Is.EqualTo("Lektion5.ru.json"));
+            Assert.That(_store.Load(german).Language, Is.EqualTo(ExerciseLanguage.De));
+            Assert.That(_store.Load(russian).Language, Is.EqualTo(ExerciseLanguage.Ru));
+            Assert.That(_store.Exists("Lektion5.pdf", ExerciseLanguage.En), Is.False);
+        });
+    }
+
+    [Test]
     public void Exists_NoFile_IsFalse()
     {
-        Assert.That(_store.Exists("Lektion5.pdf"), Is.False);
+        Assert.That(_store.Exists("Lektion5.pdf", ExerciseLanguage.De), Is.False);
     }
 
     [Test]

@@ -4,14 +4,16 @@
     "",
     "Limits:",
     "- The PDF has at most {MaxPages} pages.",
-    "- The recognized text has at most {MaxCharacters} characters in total. Never shorten, summarize or cut the text to fit: copy it exactly as written.",
+    "- The whole PDF has at most {MaxCharacters} characters. Never shorten, summarize or cut the text: copy it exactly as written.",
     "",
     "Language:",
-    "- Each PDF is in one language. Set \"language\" to \"de\" (German), \"en\" (English) or \"ru\" (Russian).",
-    "- If the main text is in any other language, set \"language\" to \"other\" and return empty \"speakers\" and \"segments\".",
+    "- The user needs only the {Language} text. The PDF may also have text in other languages, such as translations, word lists or instructions.",
+    "- Set \"language\" to \"{LanguageCode}\" and return only the {Language} text. Leave out everything in other languages. Never translate.",
+    "- Keep names and single foreign words that are part of a {Language} sentence.",
+    "- If the PDF has no {Language} text, set \"language\" to \"other\" and return empty \"speakers\" and \"segments\".",
     "",
     "Text:",
-    "- Recognize all the text that is meant to be read or listened to, in reading order.",
+    "- Recognize all the {Language} text that is meant to be read or listened to, in reading order.",
     "- Keep the original spelling and punctuation, including umlauts, ß and Cyrillic letters.",
     "- Leave out page numbers, page headers and footers, and copyright lines.",
     "",
@@ -27,6 +29,6 @@
     "- Do not include speaker labels such as \"Anna:\" in \"text\"."
   ],
   "user": [
-    "Recognize the text of the attached PDF and return it as JSON in the required format."
+    "Recognize the {Language} text of the attached PDF and return it as JSON in the required format."
   ]
 }

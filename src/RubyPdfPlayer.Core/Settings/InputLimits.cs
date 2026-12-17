@@ -9,6 +9,6 @@ public static class InputLimits
     /// <summary>The maximum number of pages in a PDF file.</summary>
     public const int MaxPages = 3;
 
-    /// <summary>The maximum number of characters in the recognized text.</summary>
+    /// <summary>The maximum number of characters in the whole document, in all its languages together.</summary>
     public const int MaxCharacters = 10_000;
 }

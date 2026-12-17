@@ -12,4 +12,11 @@ public interface IPdfInspector
     /// <exception cref="UnauthorizedAccessException">The user has no access to the file.</exception>
     /// <exception cref="UnsupportedPdfException">The PDF is password-protected or has form elements.</exception>
     int GetPageCount(string pdfPath);
+
+    /// <summary>
+    /// Returns the number of characters in the whole document, in all languages. Call it after the page limit check,
+    /// because it reads every page. A scanned PDF has no text to count: the result is 0.
+    /// Throws the same exceptions as <see cref="GetPageCount"/>.
+    /// </summary>
+    int GetCharacterCount(string pdfPath);
 }

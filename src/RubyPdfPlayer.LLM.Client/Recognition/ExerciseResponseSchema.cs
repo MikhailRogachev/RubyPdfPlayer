@@ -5,7 +5,7 @@ namespace RubyPdfPlayer.LLM.Client.Recognition;
 /// <summary>
 /// The JSON schema both providers must follow. The application adds <c>sourcePdf</c>, <c>model</c>
 /// and <c>createdAt</c> itself; the model returns only what it recognizes.
-/// <c>language</c> is <c>other</c> when the PDF is not in German, English or Russian.
+/// <c>language</c> is <c>other</c> when the PDF has no text in the language the user chose.
 /// </summary>
 public static class ExerciseResponseSchema
 {

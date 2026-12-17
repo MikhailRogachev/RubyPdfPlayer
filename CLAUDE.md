@@ -4,7 +4,7 @@ This project is designed to assist language school students with listening compr
 
 ## Input limits
 - A PDF file has at most 3 pages. Check the page count before uploading it to the LLM, and reject a longer file without calling the LLM
-- The recognized text has at most 10,000 characters. Check it on the LLM result, and reject a longer text with an error: never truncate it silently
+- The whole document has at most 10,000 characters, in all its languages together. Count them in the PDF before uploading it, and reject a longer document with an error: never truncate it silently. A scanned PDF has no text to count: there, check the LLM result
 - Keep both values in one place in `RubyPdfPlayer.Core` and use them from there; never hard-code them elsewhere
 - The LLM prompt states both limits too
 - A PDF file must not be password-protected and must not contain form elements. Check both before uploading it to the LLM, and notify the user with the reason
@@ -19,6 +19,11 @@ This project is designed to assist language school students with listening compr
 - On first run the file is created with defaults. An existing file is never overwritten when it can't be parsed: report the error instead
 - Tests never touch the real settings file: they use a temporary folder
 
+## Language
+- A PDF can have text in several languages, for example a German text with a Russian translation. The user must choose the language in the UI: German (`de`), English (`en`) or Russian (`ru`). There is no automatic detection and no default
+- The exercise has only the text in the chosen language. Everything in other languages is left out, never translated
+- If the PDF has no text in the chosen language: log it, stop, write no file and notify the user
+
 ## Logging
 - Log files: `%USERPROFILE%\.rubypdfplayer\logs\log-<date>.txt`, one per day, the last 14 are kept. Set up with Serilog in `App.xaml.cs`
 - The other projects log through `ILogger` only
@@ -28,9 +33,9 @@ This project is designed to assist language school students with listening compr
 `RubyPdfPlayer.LLM.Client` turns a PDF into an exercise JSON file for `RubyPdfPlayer.Audio`. Its architecture and rules are in `src/RubyPdfPlayer.LLM.Client/CLAUDE.md`: read that file before changing the project or calling it from the UI
 
 ## Exercise files
-- Folder: `%USERPROFILE%\.rubypdfplayer\exercises\`, one `<pdf name>.json` per PDF
+- Folder: `%USERPROFILE%\.rubypdfplayer\exercises\`, one `<pdf name>.<language>.json` per PDF and language, for example `Lektion5.de.json`
 - The JSON model classes are in `RubyPdfPlayer.Core`, shared by `RubyPdfPlayer.LLM.Client` (writes) and `RubyPdfPlayer.Audio` (reads)
-- If the JSON file for a PDF already exists, ask the user whether to overwrite it. `RubyPdfPlayer.LLM.Client` reports it; the UI asks
+- If the JSON file for a PDF and language already exists, ask the user whether to overwrite it. `RubyPdfPlayer.LLM.Client` reports it; the UI asks
 - On any failure (too many pages, too many characters, model unavailable, API error, invalid response), write no file and notify the user with the reason
 - Format:
 ```json
@@ -55,7 +60,7 @@ This project is designed to assist language school students with listening compr
 
 ## Project structure
 - `RubyPdfPlayer.Core`: contains base classes, common interfaces, constants, enumerators
-- `RubyPdfPlayer.UI`: contains user interface
+- `RubyPdfPlayer.UI`: contains user interface. Its architecture and rules are in `src/RubyPdfPlayer.UI/CLAUDE.md`
 - `RubyPdfPlayer.LLM.Client`: contains services to connect to AI LLM models, send request and receive responses
 - `RubyPdfPlayer.Audio`: contains services to transform `RubyPdfPlayer.LLM.Client` responses to audio
 - `RubyPdfPlayer.Core.Tests`: contains unit tests for `RubyPdfPlayer.Core`
@@ -65,7 +70,7 @@ This project is designed to assist language school students with listening compr
 
 ## Technologies
 - WPF
-- MVVM
+- MVVM with `CommunityToolkit.Mvvm`
 - Dependency injection: `Microsoft.Extensions.DependencyInjection`. The container is built in `App.xaml.cs`; each project registers its own services in an `Add...` extension method
 - `TargetFramework`: `net10.0` for `RubyPdfPlayer.Core` and `RubyPdfPlayer.Core.Tests` (Core has no WPF dependency)
 - `TargetFramework`: `net10.0-windows10.0.19041.0` for `RubyPdfPlayer.UI` and `RubyPdfPlayer.UI.Tests`
