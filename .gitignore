@@ -14,3 +14,7 @@
 
 # Test results
 TestResults/
+
+# Created by installer/build.ps1
+/installer/publish/
+/installer/output/

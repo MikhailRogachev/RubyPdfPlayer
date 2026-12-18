@@ -19,6 +19,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Product>Pdf Files Player</Product>
+    <AssemblyTitle>Pdf Files Player</AssemblyTitle>
   </PropertyGroup>
 
 </Project>

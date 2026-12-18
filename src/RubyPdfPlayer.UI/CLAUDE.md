@@ -37,6 +37,7 @@ flowchart TD
 - Never block the UI thread: call the service in the background with `await`, and pass a `CancellationToken`
 
 ## Window style
+- The title of the main window is the name and version: "Pdf Files Player (1.0.0)" (`AppInfo`)
 - All windows have the Windows 11 style that is part of WPF ("Fluent"), with the accent color of Windows. No UI package. `FluentThemeService` is the only class that uses `ThemeMode`: it is still experimental in .NET 10 (warning `WPF0001`), so check all windows again before moving to a newer .NET version
 - Never write a fixed color. Use the brushes of the theme with `DynamicResource`, such as `TextFillColorSecondaryBrush`, so it is right in light, dark and high contrast. Check a new name in the source: `PresentationFramework.Fluent/Themes` in github.com/dotnet/wpf
 - The shared parts are in `App.xaml`: `Card` (a panel), `Heading`, `Secondary`, `Caption` and `Icon`
