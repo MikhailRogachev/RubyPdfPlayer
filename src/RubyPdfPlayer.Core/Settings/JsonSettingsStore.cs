@@ -107,6 +107,7 @@ public sealed class JsonSettingsStore(string filePath, ISecretProtector? protect
             {
                 DefaultModel = settings.DefaultModel,
                 Models = settings.Models,
+                Theme = settings.Theme,
                 Credentials = settings.Credentials.ToDictionary(pair => pair.Key, pair => Protect(pair.Value)),
                 Speech = Protect(settings.Speech),
             },

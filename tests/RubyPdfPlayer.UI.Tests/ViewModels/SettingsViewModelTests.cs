@@ -4,6 +4,7 @@ using RubyPdfPlayer.Audio.Speech;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
 using RubyPdfPlayer.LLM.Client.Providers;
+using RubyPdfPlayer.UI.Services;
 using RubyPdfPlayer.UI.ViewModels;
 
 namespace RubyPdfPlayer.UI.Tests.ViewModels;
@@ -14,6 +15,7 @@ public class SettingsViewModelTests
     private AppSettings _current = null!;
     private FakeStore _store = null!;
     private FakeChecker _checker = null!;
+    private FakeThemes _themes = null!;
 
     [SetUp]
     public void SetUp()
@@ -22,6 +24,7 @@ public class SettingsViewModelTests
         _store = new FakeStore();
         _store.File.Credentials[LlmProvider.Anthropic].ApiKey = "claude-key";
         _checker = new FakeChecker();
+        _themes = new FakeThemes();
     }
 
     [Test]
@@ -70,6 +73,26 @@ public class SettingsViewModelTests
     }
 
     [Test]
+    public void Theme_ChangesOnlyAfterSaving()
+    {
+        _store.File.Theme = AppTheme.Light;
+        var viewModel = CreateViewModel();
+        Assert.That(viewModel.Theme.Name, Is.EqualTo("Light"));
+        Assert.That(viewModel.Themes.Select(t => t.Theme), Is.EquivalentTo(Enum.GetValues<AppTheme>()));
+
+        viewModel.Theme = viewModel.Themes.Single(t => t.Theme == AppTheme.Dark);
+        Assert.That(_themes.Applied, Is.Empty);
+
+        viewModel.SaveCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_themes.Applied, Is.EqualTo(new[] { AppTheme.Dark }));
+            Assert.That(_store.File.Theme, Is.EqualTo(AppTheme.Dark));
+            Assert.That(_current.Theme, Is.EqualTo(AppTheme.Dark));
+        });
+    }
+
+    [Test]
     public void Change_KeepOld_OrRemove()
     {
         var viewModel = CreateViewModel();
@@ -98,6 +121,7 @@ public class SettingsViewModelTests
         viewModel.SaveCommand.Execute(null);
 
         Assert.That(viewModel.Error, Does.Contain("The file is in use."));
+        Assert.That(_themes.Applied, Is.Empty);
         Assert.That(_current.Speech.HasApiKey, Is.False);
     }
 
@@ -152,7 +176,14 @@ public class SettingsViewModelTests
     }
 
     private SettingsViewModel CreateViewModel() =>
-        new(_store, _current, _checker, _checker, NullLogger<SettingsViewModel>.Instance);
+        new(_store, _current, _checker, _checker, _themes, NullLogger<SettingsViewModel>.Instance);
+
+    private sealed class FakeThemes : IThemeService
+    {
+        public List<AppTheme> Applied { get; } = [];
+
+        public void Apply(AppTheme theme) => Applied.Add(theme);
+    }
 
     private sealed class FakeStore : ISettingsStore
     {

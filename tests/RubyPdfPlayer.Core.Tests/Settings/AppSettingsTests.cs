@@ -87,6 +87,7 @@ public class AppSettingsTests
         changed.Models.RemoveAt(0);
         changed.Credentials[LlmProvider.Google].ApiKey = "gemini";
         changed.Speech.ApiKey = "speech";
+        changed.Theme = AppTheme.Dark;
 
         settings.CopyFrom(changed);
 
@@ -95,6 +96,7 @@ public class AppSettingsTests
             Assert.That(settings.DefaultModel, Is.EqualTo("gemini-4-hydrogen"));
             Assert.That(settings.AvailableModels.Count(), Is.EqualTo(1));
             Assert.That(settings.Speech.ApiKey, Is.EqualTo("speech"));
+            Assert.That(settings.Theme, Is.EqualTo(AppTheme.Dark));
         });
     }
 

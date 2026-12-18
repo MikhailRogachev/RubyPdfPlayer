@@ -7,7 +7,7 @@
         xmlns:vm="clr-namespace:RubyPdfPlayer.UI.ViewModels"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:SettingsViewModel}"
-        Title="Settings" Width="560" SizeToContent="Height" MaxHeight="760" ResizeMode="NoResize" ShowInTaskbar="False"
+        Title="Settings" Width="560" SizeToContent="Height" MaxHeight="820" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" FontSize="14">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
@@ -27,36 +27,36 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <TextBlock Text="API key" VerticalAlignment="Center" Foreground="#606060" />
+                <TextBlock Text="API key" VerticalAlignment="Center" Style="{StaticResource Secondary}" />
                 <TextBlock Grid.Column="1" Text="●●●●●●●●●●●●" VerticalAlignment="Center" Margin="7,0,0,0"
                            AutomationProperties.Name="A key is saved"
                            Visibility="{Binding ShowsDots, Converter={StaticResource BoolToVisibility}}" />
-                <PasswordBox Grid.Column="1" local:PasswordText.Value="{Binding NewKey}" Padding="6"
+                <PasswordBox Grid.Column="1" local:PasswordText.Value="{Binding NewKey}"
                              AutomationProperties.Name="New API key"
                              Visibility="{Binding IsChanging, Converter={StaticResource BoolToVisibility}}" />
 
-                <Button Grid.Column="2" Content="Change" Command="{Binding ChangeCommand}" Padding="12,6" Margin="8,0,0,0"
+                <Button Grid.Column="2" Content="Change" Command="{Binding ChangeCommand}" Margin="8,0,0,0"
                         Visibility="{Binding ShowsDots, Converter={StaticResource BoolToVisibility}}" />
-                <Button Grid.Column="2" Content="Keep old" Command="{Binding KeepSavedKeyCommand}" Padding="12,6" Margin="8,0,0,0"
+                <Button Grid.Column="2" Content="Keep old" Command="{Binding KeepSavedKeyCommand}" Margin="8,0,0,0"
                         ToolTip="Go back to the saved key"
                         Visibility="{Binding CanKeepSavedKey, Converter={StaticResource BoolToVisibility}}" />
-                <Button Grid.Column="3" Content="Check" Command="{Binding CheckCommand}" Padding="12,6" Margin="8,0,0,0"
+                <Button Grid.Column="3" Content="Check" Command="{Binding CheckCommand}" Margin="8,0,0,0"
                         ToolTip="Ask the provider whether the key works. It costs nothing." />
 
-                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,4,0,0" FontSize="12" Foreground="#606060"
+                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,4,0,0" Style="{StaticResource Caption}"
                            Text="Leave it empty to remove the saved key." TextWrapping="Wrap"
                            Visibility="{Binding WillBeRemoved, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Message}" TextWrapping="Wrap" FontSize="12">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Margin" Value="0,4,0,0" />
-                            <Setter Property="Foreground" Value="#606060" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding MessageKind}" Value="{x:Static vm:MessageKind.Success}">
-                                    <Setter Property="Foreground" Value="#1E6B34" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding MessageKind}" Value="{x:Static vm:MessageKind.Error}">
-                                    <Setter Property="Foreground" Value="#A32020" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Message}" Value="">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -67,66 +67,86 @@
                 </TextBlock>
             </Grid>
         </DataTemplate>
-
-        <Style x:Key="Line" TargetType="Separator">
-            <Setter Property="Margin" Value="0,16" />
-            <Setter Property="Background" Value="#D0D0D0" />
-        </Style>
     </Window.Resources>
 
     <DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="20,0,20,16">
-            <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#A32020" Margin="0,0,0,8" />
+            <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCriticalBrush}" Margin="0,0,0,8" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="Cancel" IsCancel="True" Padding="16,6" />
-                <Button Content="_Save" IsDefault="True" Command="{Binding SaveCommand}" Padding="16,6" Margin="8,0,0,0" />
+                <Button Content="Cancel" IsCancel="True" />
+                <Button IsDefault="True" Command="{Binding SaveCommand}" Margin="8,0,0,0" Style="{DynamicResource AccentButtonStyle}">
+                    <AccessText Text="_Save" />
+                </Button>
             </StackPanel>
         </StackPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,16">
             <StackPanel>
-                <TextBlock Text="Text from PDF" FontWeight="SemiBold" />
-                <Grid Margin="0,8,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="120" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="Default model" VerticalAlignment="Center" Foreground="#606060" />
-                    <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" DisplayMemberPath="Name" SelectedItem="{Binding DefaultModel}"
-                              Padding="8,6" AutomationProperties.Name="Default model" />
-                </Grid>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Appearance" Style="{StaticResource Heading}" />
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Colors" VerticalAlignment="Center" Style="{StaticResource Secondary}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Themes}" DisplayMemberPath="Name" SelectedItem="{Binding Theme}"
+                                      AutomationProperties.Name="Colors" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Text from PDF" Style="{StaticResource Heading}" />
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Default model" VerticalAlignment="Center" Style="{StaticResource Secondary}" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" DisplayMemberPath="Name" SelectedItem="{Binding DefaultModel}"
+                                      AutomationProperties.Name="Default model" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
                 <ItemsControl ItemsSource="{Binding Providers}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:ProviderSettings}">
-                            <StackPanel>
-                                <Separator Style="{StaticResource Line}" />
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                                <ContentControl Content="{Binding Key}" Focusable="False" />
-                                <ItemsControl ItemsSource="{Binding ModelsWithId}" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type vm:ModelSettings}">
-                                            <Grid Margin="0,8,0,0" ToolTip="{Binding Name}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="120" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="Model ID" VerticalAlignment="Center" Foreground="#606060" />
-                                                <TextBox Grid.Column="1" Text="{Binding Id, UpdateSourceTrigger=PropertyChanged}" Padding="6"
-                                                         AutomationProperties.Name="Model ID" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
+                            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource Heading}" />
+                                    <ContentControl Content="{Binding Key}" Focusable="False" />
+                                    <ItemsControl ItemsSource="{Binding ModelsWithId}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:ModelSettings}">
+                                                <Grid Margin="0,8,0,0" ToolTip="{Binding Name}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="120" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Model ID" VerticalAlignment="Center" Style="{StaticResource Secondary}" />
+                                                    <TextBox Grid.Column="1" Text="{Binding Id, UpdateSourceTrigger=PropertyChanged}"
+                                                             AutomationProperties.Name="Model ID" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <Separator Style="{StaticResource Line}" />
-                <TextBlock Text="Voices" FontWeight="SemiBold" />
-                <TextBlock Text="Google Cloud Text-to-Speech" FontSize="12" Foreground="#606060" />
-                <ContentControl Content="{Binding SpeechKey}" Focusable="False" />
+                <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Voices" Style="{StaticResource Heading}" />
+                        <TextBlock Text="Google Cloud Text-to-Speech" Style="{StaticResource Caption}" />
+                        <ContentControl Content="{Binding SpeechKey}" Focusable="False" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

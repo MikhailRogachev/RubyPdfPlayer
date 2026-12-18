@@ -209,6 +209,22 @@ public class JsonSettingsStoreTests
     }
 
     [Test]
+    public void Theme_IsSavedAsText_AndFollowsWindowsWithoutIt()
+    {
+        var store = new JsonSettingsStore(_filePath);
+        var settings = AppSettings.CreateDefault();
+        Assert.That(settings.Theme, Is.EqualTo(AppTheme.System));
+
+        settings.Theme = AppTheme.Dark;
+        store.Save(settings);
+        Assert.That(File.ReadAllText(_filePath), Does.Contain("\"theme\": \"Dark\""));
+        Assert.That(store.Load().Theme, Is.EqualTo(AppTheme.Dark));
+
+        File.WriteAllText(_filePath, """{ "models": [] }""");
+        Assert.That(store.Load().Theme, Is.EqualTo(AppTheme.System));
+    }
+
+    [Test]
     public void Encryption_SaveThenLoad_HidesTheKeysInTheFile()
     {
         var store = new JsonSettingsStore(_filePath, new FakeProtector());

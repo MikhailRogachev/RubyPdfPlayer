@@ -6,10 +6,10 @@
         FocusManager.FocusedElement="{Binding ElementName=InputBox}">
     <StackPanel Margin="20">
         <Label x:Name="InputLabel" Target="{Binding ElementName=InputBox}" Padding="0,0,0,6" />
-        <TextBox x:Name="InputBox" Padding="6" MaxLength="100" />
+        <TextBox x:Name="InputBox" MaxLength="100" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="Cancel" IsCancel="True" Padding="16,6" />
-            <Button Content="Save" IsDefault="True" Click="OnSave" Padding="16,6" Margin="8,0,0,0" />
+            <Button Content="Cancel" IsCancel="True" />
+            <Button Content="Save" IsDefault="True" Click="OnSave" Margin="8,0,0,0" Style="{DynamicResource AccentButtonStyle}" />
         </StackPanel>
     </StackPanel>
 </Window>

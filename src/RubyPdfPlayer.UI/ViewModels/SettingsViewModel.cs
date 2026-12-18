@@ -7,15 +7,17 @@ using RubyPdfPlayer.Audio.Speech;
 using RubyPdfPlayer.Core.Interfaces;
 using RubyPdfPlayer.Core.Settings;
 using RubyPdfPlayer.LLM.Client.Providers;
+using RubyPdfPlayer.UI.Services;
 
 namespace RubyPdfPlayer.UI.ViewModels;
 
-/// <summary>The settings window: default model, API keys and the Gemini model ID. Nothing changes before <b>Save</b>.</summary>
+/// <summary>The settings window: appearance, default model, API keys and the Gemini model ID. Nothing changes before <b>Save</b>.</summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsStore _store;
     private readonly AppSettings _current;
     private readonly AppSettings _edited;
+    private readonly IThemeService _themeService;
     private readonly ILogger<SettingsViewModel> _logger;
 
     /// <summary>Starts with the file as it is now, so changes the user made by hand are not lost.</summary>
@@ -23,13 +25,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <exception cref="SettingsException">The settings file can't be read.</exception>
     public SettingsViewModel(
         ISettingsStore store, AppSettings current, ILlmKeyChecker llmChecker, ISpeechKeyChecker speechChecker,
-        ILogger<SettingsViewModel> logger)
+        IThemeService themeService, ILogger<SettingsViewModel> logger)
     {
         _store = store;
         _current = current;
+        _themeService = themeService;
         _logger = logger;
         _edited = store.Load();
 
+        Theme = Themes.FirstOrDefault(option => option.Theme == _edited.Theme) ?? Themes[0];
         Models = [.. _edited.Models.Select(model => new ModelSettings(model))];
         DefaultModel = Models.FirstOrDefault(model => model.Original.Id == _edited.DefaultModel);
         Providers =
@@ -44,6 +48,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The settings are saved: the window can close.</summary>
     public event Action? Saved;
+
+    public IReadOnlyList<ThemeOption> Themes => ThemeOption.All;
+
+    /// <summary>The windows change when the user saves.</summary>
+    [ObservableProperty]
+    public partial ThemeOption Theme { get; set; }
 
     public IReadOnlyList<ModelSettings> Models { get; }
 
@@ -66,6 +76,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             DefaultModel = DefaultModel?.Id.Trim() ?? _edited.DefaultModel,
             Models = [.. Models.Select(model => model.Original with { Id = model.Id.Trim() })],
 
+            Theme = Theme.Theme,
+
             // Also a provider without a model keeps its key.
             Credentials = new Dictionary<LlmProvider, ProviderCredentials>(_edited.Credentials),
             Speech = new ProviderCredentials { ApiKey = SpeechKey.Key },
@@ -87,6 +99,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         _current.CopyFrom(settings);
+        _themeService.Apply(settings.Theme);
         Saved?.Invoke();
     }
 }
