@@ -13,6 +13,9 @@ public sealed class AppSettings
 
     public List<LlmModel> Models { get; set; } = [];
 
+    /// <summary>Light or dark windows. A file without it follows Windows.</summary>
+    public AppTheme Theme { get; set; } = AppTheme.System;
+
     public Dictionary<LlmProvider, ProviderCredentials> Credentials { get; set; } = [];
 
     /// <summary>The Google Cloud Text-to-Speech key. Separate from the Gemini key in <see cref="Credentials"/>.</summary>
@@ -68,6 +71,7 @@ public sealed class AppSettings
 
         DefaultModel = other.DefaultModel;
         Models = other.Models;
+        Theme = other.Theme;
         Credentials = other.Credentials;
         Speech = other.Speech;
         HasUnreadableKeys = other.HasUnreadableKeys;

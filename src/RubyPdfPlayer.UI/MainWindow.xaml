@@ -9,7 +9,7 @@
         xmlns:scm="clr-namespace:System.ComponentModel;assembly=WindowsBase"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="Pdf Files Player" Height="720" Width="1180" MinHeight="560" MinWidth="820"
+        Title="Pdf Files Player" Height="780" Width="1180" MinHeight="640" MinWidth="860"
         WindowStartupLocation="CenterScreen" FontSize="14">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
@@ -26,16 +26,16 @@
         <!-- A sentence in the text: click it to hear it -->
         <Style x:Key="SentenceStyle" TargetType="Hyperlink">
             <Setter Property="TextDecorations" Value="{x:Null}" />
-            <Setter Property="Foreground" Value="{x:Static SystemColors.ControlTextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="CommandParameter" Value="{Binding}" />
             <Setter Property="Command" Value="{Binding DataContext.Audio.PlaySentenceCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#EDEDED" />
+                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                 </Trigger>
                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                    <Setter Property="Background" Value="#CCE4F7" />
+                    <Setter Property="Background" Value="{DynamicResource ListBoxItemSelectedBackgroundThemeBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -52,83 +52,108 @@
         </ContextMenu>
     </Window.Resources>
 
-    <Grid>
+    <Grid Margin="12">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="260" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
 
         <!-- Open a saved exercise, or get a new text from a PDF -->
-        <Border Grid.RowSpan="2" BorderBrush="#D0D0D0" BorderThickness="0,0,1,0" Padding="16">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" MinHeight="110" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="150" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-                <Label Content="_Saved exercises" Target="{Binding ElementName=ExerciseBox}" FontWeight="SemiBold" Padding="0,0,0,6" />
-                <ListBox x:Name="ExerciseBox" Grid.Row="1" ItemsSource="{Binding Exercises}"
-                         SelectedItem="{Binding SelectedExercise}" IsEnabled="{Binding CanChangeExercise}"
-                         HorizontalContentAlignment="Stretch" BorderBrush="#D0D0D0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.InputBindings>
-                        <KeyBinding Key="F2" Command="{Binding RenameCommand}" CommandParameter="{Binding SelectedExercise}" />
-                        <KeyBinding Key="Delete" Command="{Binding DeleteCommand}" CommandParameter="{Binding SelectedExercise}" />
-                    </ListBox.InputBindings>
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Padding" Value="8,6" />
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
-                            <Setter Property="ContextMenu" Value="{StaticResource ExerciseMenu}" />
-                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-                            <Setter Property="AutomationProperties.HelpText" Value="{Binding Details}" />
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:ExerciseOption}">
-                            <StackPanel ToolTip="{Binding Name}">
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding Details}" FontSize="12" Foreground="#606060" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock Grid.Row="1" Text="No exercises yet. Get a text from a PDF below." Margin="12" TextWrapping="Wrap"
-                           Foreground="#606060" IsHitTestVisible="False">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Exercises.Count}" Value="0">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
+            <Border Style="{StaticResource Card}" Padding="8,12,8,8">
+                <DockPanel>
+                    <Label DockPanel.Dock="Top" Content="_Saved exercises" Target="{Binding ElementName=ExerciseBox}" FontWeight="SemiBold" Padding="8,0,0,8" />
+                    <Grid>
+                        <ListBox x:Name="ExerciseBox" ItemsSource="{Binding Exercises}"
+                                 SelectedItem="{Binding SelectedExercise}" IsEnabled="{Binding CanChangeExercise}"
+                                 HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.InputBindings>
+                                <KeyBinding Key="F2" Command="{Binding RenameCommand}" CommandParameter="{Binding SelectedExercise}" />
+                                <KeyBinding Key="Delete" Command="{Binding DeleteCommand}" CommandParameter="{Binding SelectedExercise}" />
+                            </ListBox.InputBindings>
+                            <ListBox.ItemContainerStyle>
+                                <!-- The selected entry has a bar in the accent color, so its text is easy to read on every accent color -->
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="OverridesDefaultStyle" Value="True" />
+                                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Back" Background="Transparent" CornerRadius="4" Margin="0,1" Padding="0,6,8,6">
+                                                    <DockPanel>
+                                                        <Border x:Name="Bar" DockPanel.Dock="Left" Width="3" CornerRadius="1.5" Margin="0,2,9,2" />
+                                                        <ContentPresenter />
+                                                    </DockPanel>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                        <Setter TargetName="Bar" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter TargetName="Back" Property="Opacity" Value="0.5" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+                                    <Setter Property="ContextMenu" Value="{StaticResource ExerciseMenu}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                    <Setter Property="AutomationProperties.HelpText" Value="{Binding Details}" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ExerciseOption}">
+                                    <StackPanel ToolTip="{Binding Name}">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="No exercises yet. Get a text from a PDF below." Margin="8" TextWrapping="Wrap" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Exercises.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </DockPanel>
+            </Border>
 
-                <StackPanel Grid.Row="2" Margin="0,20,0,0">
-                    <TextBlock Text="New from PDF" FontWeight="SemiBold" Margin="0,0,0,8" />
+            <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="New from PDF" Style="{StaticResource Heading}" Margin="0,0,0,8" />
                     <StackPanel IsEnabled="{Binding CanChangeExercise}">
-                        <Button Content="Choose _file" Command="{Binding ChooseFileCommand}" Padding="8" />
+                        <Button Content="Choose _file" Command="{Binding ChooseFileCommand}" HorizontalAlignment="Stretch" />
                         <TextBlock Text="{Binding FileName}" ToolTip="{Binding PdfPath}" Margin="0,6,0,0"
-                                   Foreground="#606060" TextTrimming="CharacterEllipsis" />
+                                   Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
 
-                        <Label Content="_Language" Target="{Binding ElementName=LanguageBox}" Padding="0,12,0,4" />
+                        <Label Content="_Language" Target="{Binding ElementName=LanguageBox}" Padding="0,10,0,4" />
                         <Grid>
                             <ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" DisplayMemberPath="Name"
-                                      SelectedItem="{Binding SelectedLanguage}" Padding="8,6" />
-                            <TextBlock Text="Choose a language" Margin="10,0,0,0" VerticalAlignment="Center"
-                                       Foreground="#606060" IsHitTestVisible="False">
+                                      SelectedItem="{Binding SelectedLanguage}" />
+                            <TextBlock Text="Choose a language" Margin="13,0,0,2" VerticalAlignment="Center" IsHitTestVisible="False">
                                 <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
                                         <Setter Property="Visibility" Value="Collapsed" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding SelectedLanguage}" Value="{x:Null}">
@@ -140,11 +165,11 @@
                             </TextBlock>
                         </Grid>
 
-                        <Label Content="_Model" Target="{Binding ElementName=ModelBox}" Padding="0,12,0,4" />
+                        <Label Content="_Model" Target="{Binding ElementName=ModelBox}" Padding="0,10,0,4" />
                         <ComboBox x:Name="ModelBox" ItemsSource="{Binding Models}" DisplayMemberPath="Name"
-                                  SelectedItem="{Binding SelectedModel}" Padding="8,6">
+                                  SelectedItem="{Binding SelectedModel}">
                             <ComboBox.ItemContainerStyle>
-                                <Style TargetType="ComboBoxItem">
+                                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
                                     <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
                                 </Style>
                             </ComboBox.ItemContainerStyle>
@@ -152,97 +177,146 @@
                     </StackPanel>
 
                     <Grid Margin="0,16,0,0">
-                        <Button Content="_Get text" Command="{Binding GetTextCommand}" Padding="8" IsDefault="True"
-                                Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Content="Cancel" Command="{Binding GetTextCancelCommand}" Padding="8" IsCancel="True"
+                        <!-- The accent style shows "_" as it is, so the access key needs an AccessText -->
+                        <Button Command="{Binding GetTextCommand}" IsDefault="True" HorizontalAlignment="Stretch"
+                                Style="{DynamicResource AccentButtonStyle}"
+                                Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}">
+                            <AccessText Text="_Get text" />
+                        </Button>
+                        <Button Content="Cancel" Command="{Binding GetTextCancelCommand}" IsCancel="True" HorizontalAlignment="Stretch"
                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                     </Grid>
-                    <Separator Margin="0,16,0,12" Background="#D0D0D0" />
-                    <Button Content="Settings" Command="{Binding OpenSettingsCommand}" Padding="8" />
                 </StackPanel>
+            </Border>
+
+            <Button Grid.Row="2" Command="{Binding OpenSettingsCommand}" Margin="0,12,0,0" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Settings">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" Margin="0,0,8,0" />
+                    <TextBlock Text="Settings" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- The text, and the messages below it -->
+        <Border Grid.Column="1" Style="{StaticResource Card}" Margin="12,0,0,0" Padding="0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- The recognized text -->
+                <DockPanel Visibility="{Binding IsReading, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel DockPanel.Dock="Top" Margin="20,16,20,0"
+                               Visibility="{Binding HasExercise, Converter={StaticResource BoolToVisibility}}">
+                        <Button DockPanel.Dock="Right" Command="{Binding EditCommand}" AutomationProperties.Name="Edit">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE70F;" Style="{StaticResource Icon}" Margin="0,0,8,0" />
+                                <AccessText Text="_Edit" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="{Binding SelectedExercise.Name}" Style="{StaticResource Heading}" FontSize="20" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,16">
+                        <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" KeyboardNavigation.TabNavigation="Once">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:TextLine}">
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Speaker}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="1" local:SentenceInlines.Source="{Binding Sentences}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+
+                <!-- The editor takes the place of the text -->
+                <DockPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12">
+                        <Button Content="Cancel" Command="{Binding CancelEditCommand}" />
+                        <Button Command="{Binding SaveEditCommand}" Margin="8,0,0,0" Style="{DynamicResource AccentButtonStyle}">
+                            <AccessText Text="Save _changes" />
+                        </Button>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,16" DataContext="{Binding Editor}">
+                        <StackPanel>
+                            <TextBlock Text="Speakers" Style="{StaticResource Heading}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding People}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:EditedSpeaker}">
+                                        <Grid Margin="0,0,0,8" MaxWidth="440" HorizontalAlignment="Stretch">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="130" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="100"
+                                                     AutomationProperties.Name="Name" />
+                                            <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:ExerciseEditor.Genders}" SelectedItem="{Binding Gender}"
+                                                      Margin="8,0,0,0" AutomationProperties.Name="Gender" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="Text" Style="{StaticResource Heading}" Margin="0,12,0,2" />
+                            <TextBlock Text="An empty line is removed when you save." Style="{StaticResource Caption}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:EditedLine}">
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="130" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox ItemsSource="{Binding Speakers}" SelectedItem="{Binding Speaker}" DisplayMemberPath="Name"
+                                                      VerticalAlignment="Top" AutomationProperties.Name="Speaker" />
+                                            <TextBox Grid.Column="1" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                                     TextWrapping="Wrap" Margin="8,0,0,0" AutomationProperties.Name="Text" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+
+                <!-- Progress, success and errors -->
+                <Border Grid.Row="1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="20,12" MinHeight="44">
+                    <StackPanel>
+                        <ProgressBar IsIndeterminate="True" Height="4" Margin="0,0,0,8"
+                                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding MessageKind}" Value="{x:Static vm:MessageKind.Success}">
+                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding MessageKind}" Value="{x:Static vm:MessageKind.Error}">
+                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
             </Grid>
         </Border>
 
-        <!-- The recognized text -->
-        <DockPanel Grid.Column="1" Visibility="{Binding IsReading, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel DockPanel.Dock="Top" Margin="20,12,20,0"
-                       Visibility="{Binding HasExercise, Converter={StaticResource BoolToVisibility}}">
-                <Button DockPanel.Dock="Right" Content="_Edit" Command="{Binding EditCommand}" Padding="16,6" />
-                <TextBlock Text="{Binding SelectedExercise.Name}" FontWeight="SemiBold" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
-            </DockPanel>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,16">
-                <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" KeyboardNavigation.TabNavigation="Once">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:TextLine}">
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Speaker}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,12,0" />
-                                <TextBlock Grid.Column="1" local:SentenceInlines.Source="{Binding Sentences}" TextWrapping="Wrap" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-        </DockPanel>
-
-        <!-- The editor takes the place of the text -->
-        <DockPanel Grid.Column="1" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12">
-                <Button Content="Cancel" Command="{Binding CancelEditCommand}" Padding="16,6" />
-                <Button Content="Save _changes" Command="{Binding SaveEditCommand}" Padding="16,6" Margin="8,0,0,0" />
-            </StackPanel>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,16" DataContext="{Binding Editor}">
-                <StackPanel>
-                    <TextBlock Text="Speakers" FontWeight="SemiBold" Margin="0,0,0,8" />
-                    <ItemsControl ItemsSource="{Binding People}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:EditedSpeaker}">
-                                <Grid Margin="0,0,0,8" MaxWidth="440" HorizontalAlignment="Stretch">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="130" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" Padding="6"
-                                             AutomationProperties.Name="Name" />
-                                    <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:ExerciseEditor.Genders}" SelectedItem="{Binding Gender}"
-                                              Margin="8,0,0,0" Padding="8,6" AutomationProperties.Name="Gender" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <TextBlock Text="Text" FontWeight="SemiBold" Margin="0,12,0,2" />
-                    <TextBlock Text="An empty line is removed when you save." FontSize="12" Foreground="#606060" Margin="0,0,0,8" />
-                    <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:EditedLine}">
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <ComboBox ItemsSource="{Binding Speakers}" SelectedItem="{Binding Speaker}" DisplayMemberPath="Name"
-                                              VerticalAlignment="Top" Padding="8,6" AutomationProperties.Name="Speaker" />
-                                    <TextBox Grid.Column="1" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
-                                             TextWrapping="Wrap" Padding="6" Margin="8,0,0,0" AutomationProperties.Name="Text" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </ScrollViewer>
-        </DockPanel>
-
         <!-- The audio of the open exercise -->
-        <Border Grid.Column="2" Grid.RowSpan="2" Width="260" BorderBrush="#D0D0D0" BorderThickness="1,0,0,0"
+        <Border Grid.Column="2" Width="284" Style="{StaticResource Card}" Margin="12,0,0,0" Padding="0"
                 DataContext="{Binding Audio}" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
                 <StackPanel>
-                    <TextBlock Text="Audio" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    <TextBlock Text="Audio" Style="{StaticResource Heading}" Margin="0,0,0,10" />
 
                     <ItemsControl ItemsSource="{Binding Speakers}" Focusable="False">
                         <ItemsControl.ItemTemplate>
@@ -250,18 +324,20 @@
                                 <StackPanel Margin="0,0,0,12">
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="&#x25B6;" Width="36" Margin="6,0,0,0"
+                                        <Button DockPanel.Dock="Right" Width="36" Height="32" Padding="0" Margin="6,0,0,0"
                                                 ToolTip="Play a sample of this voice" AutomationProperties.Name="Play a sample"
                                                 Command="{Binding DataContext.Audio.PlaySampleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}" />
+                                                CommandParameter="{Binding}">
+                                            <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" />
+                                        </Button>
                                         <ComboBox ItemsSource="{Binding Source={StaticResource VoiceList}}" DisplayMemberPath="Name"
                                                   SelectedItem="{Binding Voice}" IsSynchronizedWithCurrentItem="False"
-                                                  AutomationProperties.Name="{Binding Name}" Padding="8,6">
+                                                  AutomationProperties.Name="{Binding Name}">
                                             <ComboBox.GroupStyle>
                                                 <GroupStyle>
                                                     <GroupStyle.HeaderTemplate>
                                                         <DataTemplate>
-                                                            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="#606060" Margin="6,6,0,2" />
+                                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" Margin="10,6,0,2" />
                                                         </DataTemplate>
                                                     </GroupStyle.HeaderTemplate>
                                                 </GroupStyle>
@@ -273,7 +349,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <CheckBox Content="Include _narrator" IsChecked="{Binding IncludeNarrator}" VerticalContentAlignment="Center"
+                    <CheckBox Content="Include _narrator" IsChecked="{Binding IncludeNarrator}"
                               Visibility="{Binding HasNarrator, Converter={StaticResource BoolToVisibility}}" />
 
                     <DockPanel Margin="0,16,0,4">
@@ -298,42 +374,28 @@
                             SmallChange="1" LargeChange="1" AutomationProperties.Name="Repeat each sentence" />
 
                     <UniformGrid Rows="1" Margin="0,20,0,0">
-                        <Button Content="L_isten" Command="{Binding ListenCommand}" Padding="8"
-                                Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Content="{Binding PauseText}" Command="{Binding PauseCommand}" Padding="8" Margin="0,0,6,0"
-                                Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Content="S_top" Command="{Binding StopCommand}" Padding="8"
+                        <Button Command="{Binding ListenCommand}" HorizontalAlignment="Stretch" Style="{DynamicResource AccentButtonStyle}"
+                                AutomationProperties.Name="Listen"
+                                Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" Margin="0,0,8,0" />
+                                <AccessText Text="L_isten" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding PauseCommand}" HorizontalAlignment="Stretch" Margin="0,0,6,0"
+                                Style="{DynamicResource AccentButtonStyle}"
+                                Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibility}}">
+                            <AccessText Text="{Binding PauseText}" />
+                        </Button>
+                        <Button Content="S_top" Command="{Binding StopCommand}" HorizontalAlignment="Stretch"
                                 Visibility="{Binding IsWorking, Converter={StaticResource BoolToVisibility}}" />
                     </UniformGrid>
-                    <Button Content="Save _audio" Command="{Binding SaveAudioCommand}" Padding="8" Margin="0,8,0,0" />
-                    <Button Content="Show in f_older" Command="{Binding ShowAudioFileCommand}" Padding="8" Margin="0,8,0,0"
+                    <Button Content="Save _audio" Command="{Binding SaveAudioCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+                    <Button Content="Show in f_older" Command="{Binding ShowAudioFileCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0"
                             ToolTip="Open the folder with the saved MP3 file"
                             Visibility="{Binding HasAudioFile, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
             </ScrollViewer>
-        </Border>
-
-        <!-- Progress, success and errors -->
-        <Border Grid.Row="1" Grid.Column="1" BorderBrush="#D0D0D0" BorderThickness="0,1,0,0" Padding="20,10" MinHeight="44">
-            <StackPanel>
-                <ProgressBar IsIndeterminate="True" Height="4" Margin="0,0,0,8"
-                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#404040" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding MessageKind}" Value="{x:Static vm:MessageKind.Success}">
-                                    <Setter Property="Foreground" Value="#1B6E2B" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding MessageKind}" Value="{x:Static vm:MessageKind.Error}">
-                                    <Setter Property="Foreground" Value="#B3261E" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-            </StackPanel>
         </Border>
     </Grid>
 </Window>

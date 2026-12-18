@@ -36,6 +36,18 @@ flowchart TD
 - Views and view models are registered in `CreateServices` in `App.xaml.cs` and get their dependencies through the constructor
 - Never block the UI thread: call the service in the background with `await`, and pass a `CancellationToken`
 
+## Window style
+- All windows have the Windows 11 style that is part of WPF ("Fluent"), with the accent color of Windows. No UI package. `FluentThemeService` is the only class that uses `ThemeMode`: it is still experimental in .NET 10 (warning `WPF0001`), so check all windows again before moving to a newer .NET version
+- Never write a fixed color. Use the brushes of the theme with `DynamicResource`, such as `TextFillColorSecondaryBrush`, so it is right in light, dark and high contrast. Check a new name in the source: `PresentationFramework.Fluent/Themes` in github.com/dotnet/wpf
+- The shared parts are in `App.xaml`: `Card` (a panel), `Heading`, `Secondary`, `Caption` and `Icon`
+- One main button per area has `AccentButtonStyle`: **Get text**, **Listen**/**Pause**, **Save** in a dialog or the editor
+- Differences to the old style of WPF:
+  - Buttons are aligned left: set `HorizontalAlignment="Stretch"` for a wide one
+  - `AccentButtonStyle` shows the `_` of an access key: use `<AccessText>` as its content
+  - An own style for a control needs `BasedOn="{StaticResource {x:Type ...}}"`, only in a window, not in `App.xaml`: there the theme isn't loaded yet
+  - `Separator` uses its margin twice: use a `Card` or a `Border`
+- Message boxes come from Windows and are always light
+
 ## Main window
 The window has three columns, in the order the user needs them: open or get a text (left), the text (middle), audio (right).
 
@@ -93,6 +105,9 @@ The text in the middle always belongs to the selected exercise. Choosing another
 
 ```text
 +-- Settings ------------------------------------------------+
+| Appearance                                                 |
+|   Colors         [ Follow Windows                      v ] |
+| ---------------------------------------------------------- |
 | Text from PDF                                              |
 |   Default model  [ Claude Opus 5.5                     v ] |
 | ---------------------------------------------------------- |
@@ -112,6 +127,7 @@ The text in the middle always belongs to the selected exercise. Choosing another
 +------------------------------------------------------------+
 ```
 
+- **Colors**: Follow Windows, Light or Dark. All windows change after **Save**
 - A saved key is never shown: only dots. **Change** opens an empty field (`PasswordBox`) for a new key, **Keep old** goes back. Saving an empty field removes the key: the window says so under the field
 - One section per provider, because the models of a provider share its key. The model ID can be changed only for Gemini
 - **Check** asks the provider whether the key and the model ID work, also before saving. The result disappears when the key or the ID changes

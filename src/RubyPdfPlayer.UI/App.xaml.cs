@@ -48,6 +48,7 @@ public partial class App : Application
             _services.GetRequiredService<ILogger<App>>().LogError(error, "The API keys in the settings file can't be encrypted");
         }
 
+        _services.GetRequiredService<IThemeService>().Apply(settings.Theme);
         MainWindow = _services.GetRequiredService<MainWindow>();
         MainWindow.Show();
     }
@@ -79,6 +80,7 @@ public partial class App : Application
         services.AddLlmClient();
         services.AddAudio();
         services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<IThemeService, FluentThemeService>();
         services.AddSingleton<ISettingsDialog, SettingsDialog>();
         services.AddTransient<SettingsViewModel>();
         services.AddSingleton<Func<SettingsViewModel>>(provider => provider.GetRequiredService<SettingsViewModel>);
