@@ -12,6 +12,8 @@ You need Windows 11 and your own API keys: Claude or Gemini for the text, and Go
 
 ## For developers
 
+- [Architecture](documentation/architecture.md): how the parts fit together and why, with diagrams
+
 Requirements: Windows, and the .NET 10 SDK.
 
 ```powershell
