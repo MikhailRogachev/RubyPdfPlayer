@@ -117,6 +117,20 @@ Project references:
 - Build: `dotnet build`
 - Tests: `dotnet test`
 - Formatting: `dotnet format`
+- Installer: `powershell -ExecutionPolicy Bypass -File installer/build.ps1`
+
+## Release
+- The user sees the name "Pdf Files Player" (`AppInfo.Name`). The project, the namespaces and the data folder keep the name RubyPdfPlayer
+- The version is only in `Directory.Build.props`. The window title and the installer take it from there
+- `installer/build.ps1` runs the tests, publishes the application without .NET (`win-x64`) and creates `installer/output/PdfFilesPlayer-<version>-Setup.exe` with Inno Setup (`installer/PdfFilesPlayer.iss`, free for non-commercial use)
+- The user builds the installer on the own PC and shares it with a Google Drive link. No GitHub release and no workflow: the project is public, and the installer is only for people with the link. Never commit the installer
+- The installer:
+  - Installs only for the current user, in English, German or Russian. A new text needs all three languages
+  - Stops on Windows versions older than Windows 11 (build 22000)
+  - If the .NET 10 Desktop Runtime is missing, offers to download it from Microsoft and install it. If the user says no or it fails, the installation stops
+  - When uninstalling, asks whether to delete the data in `%USERPROFILE%\.rubypdfplayer`. The default is to keep it
+- Never change the `AppId` in the `.iss` file, or an update is installed as a second application
+- The icon is `src/RubyPdfPlayer.UI/app.svg` (source) and `app.ico` (16 to 256 pixels)
 
 ## Rules
 - Do not modify or delete existing tests just to make them pass. If a test fails, fix the implementation code. If you believe the bug is in the test itself, ask first

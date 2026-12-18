@@ -20,6 +20,9 @@ public partial class App : Application
 {
     private readonly JsonSettingsStore _settingsStore = new(new WindowsSecretProtector());
 
+    // The installer looks for this name, and asks the user to close the application first.
+    private readonly Mutex _isRunning = new(initiallyOwned: false, "PdfFilesPlayer");
+
     private ServiceProvider? _services;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -35,7 +38,7 @@ public partial class App : Application
         {
             MessageBox.Show(
                 $"{ex.Message}\n\nFile: {ex.FilePath}\n\nFix or delete the file, then start the application again.",
-                "RubyPdfPlayer settings",
+                AppInfo.Name,
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown(1);
@@ -56,6 +59,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _services?.Dispose();
+        _isRunning.Dispose();
         base.OnExit(e);
     }
 

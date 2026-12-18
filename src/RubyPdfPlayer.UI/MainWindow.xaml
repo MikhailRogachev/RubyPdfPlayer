@@ -9,7 +9,7 @@
         xmlns:scm="clr-namespace:System.ComponentModel;assembly=WindowsBase"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="Pdf Files Player" Height="780" Width="1180" MinHeight="640" MinWidth="860"
+        Title="{Binding Title}" Height="780" Width="1180" MinHeight="640" MinWidth="860"
         WindowStartupLocation="CenterScreen" FontSize="14">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />

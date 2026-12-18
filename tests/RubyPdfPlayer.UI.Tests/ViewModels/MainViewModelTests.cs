@@ -91,6 +91,12 @@ public class MainViewModelTests
     }
 
     [Test]
+    public void Title_HasNameAndVersion()
+    {
+        Assert.That(CreateViewModel().Title, Does.Match(@"^Pdf Files Player \(\d+\.\d+\.\d+\)$"));
+    }
+
+    [Test]
     public void ModelList_TellsWhyAModelIsNotAvailable()
     {
         _settings.Credentials[LlmProvider.Anthropic].ApiKey = "";

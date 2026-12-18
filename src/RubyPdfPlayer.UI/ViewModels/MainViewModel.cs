@@ -83,6 +83,9 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>The title of the window, for example "Pdf Files Player (1.0.0)".</summary>
+    public string Title { get; } = $"{AppInfo.Name} ({AppInfo.Version})";
+
     /// <summary>The Audio column for the open exercise.</summary>
     public AudioViewModel Audio { get; }
 
